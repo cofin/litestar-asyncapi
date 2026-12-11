@@ -218,7 +218,7 @@ class AsyncAPIConfig:
         """Return a mapping of server definitions.
 
         Returns:
-            A mapping of server name to :class:`~litestar_asyncapi.spec.Server`.
+            A mapping of server name to [Server][litestar_asyncapi.spec.Server].
         """
         servers: dict[str, Server | Reference] = {}
         for name, value in self.servers.items():
@@ -232,7 +232,7 @@ class AsyncAPIConfig:
         """Return a mapping of operation trait definitions.
 
         Returns:
-            A mapping of trait name to :class:`~litestar_asyncapi.spec.OperationTrait`.
+            A mapping of trait name to [OperationTrait][litestar_asyncapi.spec.OperationTrait].
         """
         traits: dict[str, OperationTrait | Reference] = {}
         for name, value in self.operation_traits.items():
@@ -246,7 +246,7 @@ class AsyncAPIConfig:
         """Return a mapping of message trait definitions.
 
         Returns:
-            A mapping of trait name to :class:`~litestar_asyncapi.spec.MessageTrait`.
+            A mapping of trait name to [MessageTrait][litestar_asyncapi.spec.MessageTrait].
         """
         traits: dict[str, MessageTrait | Reference] = {}
         for name, value in self.message_traits.items():

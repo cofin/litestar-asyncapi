@@ -6,7 +6,6 @@ import { parseForReact } from './parse';
 
 export async function render(schema: Record<string, unknown>, options: Record<string, unknown>) {
   const { interactive, ...config } = options;
-  const root = createRoot(document.getElementById('asyncapi')!);
   const onPluginEvent = (event: string, data: unknown) => {
     if (event === 'ws:status' && (data as { status?: string })?.status === 'open') {
       const status = document.getElementById('asyncapi-status')!;
@@ -20,7 +19,8 @@ export async function render(schema: Record<string, unknown>, options: Record<st
     }
   };
   const plugins = interactive ? [(await import('./interactive')).interactivePlugin(data => onPluginEvent('ws:status', data))] : [];
-  root.render(createElement(AsyncApi, { schema: await parseForReact(schema), config,
-    plugins, onPluginEvent }));
+  const parsed = await parseForReact(schema);
+  const root = createRoot(document.getElementById('asyncapi')!);
+  root.render(createElement(AsyncApi, { schema: parsed, config, plugins, onPluginEvent }));
   return () => root.unmount();
 }

@@ -28,7 +28,7 @@ jobs:
           make js-install
           npx playwright install --with-deps chromium
       - name: Build and validate locked assets
-        run: make build js-test validate-asyncapi browser-test
+        run: make js-typecheck build js-test validate-asyncapi browser-test
       - name: Test the installed wheel in Python
         run: make installed-test PYTHON_VERSION=3.12
       - name: Test the installed wheel in Chromium

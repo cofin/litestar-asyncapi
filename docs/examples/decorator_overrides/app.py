@@ -8,10 +8,10 @@
 # litestar-asyncapi = { path = "../../.." }
 # ///
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Any
 
 import msgspec
-from litestar import Litestar, websocket
+from litestar import Litestar, WebSocket, websocket
 from litestar.exceptions import WebSocketDisconnect
 
 from litestar_asyncapi import (
@@ -23,9 +23,6 @@ from litestar_asyncapi import (
     asyncapi_operation,
 )
 from litestar_asyncapi.spec import Server
-
-if TYPE_CHECKING:
-    from litestar import WebSocket
 
 __all__ = ("Incoming", "handler")
 
@@ -52,7 +49,7 @@ class Reset:
 )
 @asyncapi_message(action="send", payload=dict[str, int | str], name="Result", content_type="application/json")
 @websocket("/ws/overrides")
-async def handler(socket: "WebSocket") -> None:
+async def handler(socket: WebSocket[Any, Any, Any]) -> None:
     """Handle incoming WebSocket messages with decorator overrides."""
     await socket.accept()
     try:

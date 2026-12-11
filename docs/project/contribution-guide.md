@@ -88,7 +88,7 @@ and native targets:
 ```bash
 nvm use
 npm ci
-make js-test validate-asyncapi browser-test
+make js-typecheck js-test validate-asyncapi browser-test
 make build
 make installed-test PYTHON_VERSION=3.12
 make browser-test-installed

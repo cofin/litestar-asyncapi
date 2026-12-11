@@ -1,5 +1,10 @@
 import { test as base, expect } from '@playwright/test';
 
+const port = process.env.PORT || '8917';
+const httpOrigin = `http://127.0.0.1:${port}`;
+const wsOrigin = `ws://127.0.0.1:${port}`;
+const wssOrigin = `wss://127.0.0.1:${port}`;
+
 const test = base.extend<{ javascriptErrors: void }>({
   javascriptErrors: [async ({page}, use) => {
     const errors: string[] = [];
@@ -33,7 +38,7 @@ test('opt-in console explains advisory validation and sends exact invalid text',
   await expect(send).toBeEnabled();
   const connected = await (await request.get('/probe')).json();
   expect(connected.connections).toBe(initial.connections+1);
-  expect(connected.urls.at(-1)).toBe('ws://127.0.0.1:8917/echo/room');
+  expect(connected.urls.at(-1)).toBe(`${wsOrigin}/echo/room`);
   await page.goto('/asyncapi/docs/');
   await expect.poll(async () => (await (await request.get('/probe')).json()).closed).toBe(connected.closed + 1);
 });
@@ -96,7 +101,7 @@ test('upstream tuple composer sends arrays and query credentials', async ({ page
   await panel.locator('textarea').fill('["tuple",2]');
   await panel.getByRole('button',{name:'Send',exact:true}).click();
   await expect.poll(async () => (await (await request.get('/probe')).json()).frames.at(-1)).toBe('["tuple",2]');
-  expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe('ws://127.0.0.1:8917/echo/secure?token=secret-query');
+  expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe(`${wsOrigin}/echo/secure?token=secret-query`);
   await panel.getByRole('button',{name:'Disconnect',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Send',exact:true})).toBeDisabled();
 });
@@ -109,7 +114,7 @@ test('Scalar links to the shared mounted console and prefixes the socket once', 
   const panel = page.getByRole('region',{name:'WebSocket: send',exact:true});
   await panel.getByRole('button',{name:'Connect',exact:true}).click();
   await expect(panel.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
-  expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe('ws://127.0.0.1:8917/socket-app/echo/room');
+  expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe(`${wsOrigin}/socket-app/echo/room`);
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await expect(page.locator('#asyncapi')).toBeEmpty();
   await expect.poll(async () => (await (await request.get('/probe')).json()).closed).toBe(before.closed+1);
@@ -122,7 +127,7 @@ test('restrictive connect CSP surfaces errors without losing downloads', async (
   const before = await (await request.get('/probe')).json();
   await page.route('**/interactive/playground',async route => {
     const response = await route.fetch();
-    await route.fulfill({response,headers:{...response.headers(),'content-security-policy': "connect-src http://127.0.0.1:8917"}});
+    await route.fulfill({response,headers:{...response.headers(),'content-security-policy': `connect-src ${httpOrigin}`}});
   });
   await page.goto('/interactive/playground');
   await page.getByRole('region',{name:'WebSocket: send',exact:true}).getByRole('button',{name:'Connect',exact:true}).click();
@@ -157,7 +162,7 @@ for (const fallback of ['examples', 'enum']) {
     const panel = page.getByRole('region',{name:'WebSocket: send',exact:true});
     await panel.getByRole('button',{name:'Connect',exact:true}).click();
     await expect(panel.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
-    expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe('ws://127.0.0.1:8917/echo/resolved');
+    expect((await (await request.get('/probe')).json()).urls.at(-1)).toBe(`${wsOrigin}/echo/resolved`);
   });
 }
 
@@ -169,6 +174,6 @@ test('upstream resolves secure server variables without auto-connecting', async 
     await route.fulfill({response,json:schema});
   });
   await page.goto('/interactive/playground');
-  await expect(page.getByRole('textbox',{name:'WebSocket URL'}).first()).toHaveValue('wss://127.0.0.1:8917/echo/room');
+  await expect(page.getByRole('textbox',{name:'WebSocket URL'}).first()).toHaveValue(`${wssOrigin}/echo/room`);
   expect((await (await request.get('/probe')).json()).connections).toBe(before.connections);
 });

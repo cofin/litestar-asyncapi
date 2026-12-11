@@ -303,7 +303,10 @@ export-asyncapi-fixture:                           ## Export application contrac
 	@uv run litestar --app-dir src --app tests.fixtures.apps.openapi:app_3_0 asyncapi export --output src/tests/fixtures/asyncapi/openapi-3.0.0.json --overwrite
 	@uv run litestar --app-dir src --app tests.fixtures.apps.openapi:app_3_1 asyncapi export --output src/tests/fixtures/asyncapi/openapi-3.1.0.json --overwrite
 
-.PHONY: js-build js-test browser-test
+.PHONY: js-typecheck js-build js-test browser-test
+js-typecheck:                                      ## Type-check frontend TypeScript sources
+	@npm run typecheck
+
 js-build:                                          ## Build packaged browser assets
 	@npm run build
 

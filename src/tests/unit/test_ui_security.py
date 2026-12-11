@@ -1,11 +1,14 @@
 import json
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
+import pytest
 from litestar import Litestar
 from litestar.testing import TestClient
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
+from litestar_asyncapi import docs as docs_module
 from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin
 
 
@@ -47,3 +50,23 @@ def test_external_bootstrap_and_playground_report_errors_without_autoconnect() -
         assert "Configure an explicit ws/wss server" in page
         assert "location.host" not in bootstrap
         assert 'status.setAttribute("role", "alert")' in bootstrap
+        assert "if (!config.entryUrl)" in bootstrap
+        assert 'console.error("AsyncAPI documentation failed to load", error)' in bootstrap
+
+
+def test_bootstrap_manifest_rejects_legacy_frontend_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ui_dir = tmp_path / "ui"
+    ui_dir.mkdir(parents=True)
+    (ui_dir / "manifest.json").write_text(json.dumps({"frontend/react.ts": {"file": "react.js"}}), encoding="utf-8")
+    docs_module._read_manifest.cache_clear()
+    monkeypatch.setattr(docs_module, "asset_directory", lambda: tmp_path)
+    app = Litestar([], plugins=[AsyncAPIPlugin()])
+    try:
+        with TestClient(app) as client:
+            html = client.get("/asyncapi/").text
+    finally:
+        docs_module._read_manifest.cache_clear()
+    assert 'role="alert">Packaged documentation assets are missing.' in html
+    match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', html)
+    assert match is not None
+    assert "entryUrl" not in json.loads(match[1])

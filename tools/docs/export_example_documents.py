@@ -79,10 +79,11 @@ def export(path: Path) -> Path:
         raise TypeError(msg)
     document = json.loads(app.plugins.get(AsyncAPIPlugin).get_asyncapi_json(app))
     name = document_name(path)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     target = OUTPUT / f"{name}.json"
     write_json(target, document)
     directory = FRAGMENTS / name
-    directory.mkdir(parents=True)
+    directory.mkdir(parents=True, exist_ok=True)
     for fragment, value in fragments(document).items():
         write_json(directory / f"{fragment}.json", value)
     return target
@@ -95,7 +96,7 @@ def main() -> int:
         print(f"No examples found under {EXAMPLES}", file=sys.stderr)
         return 1
     shutil.rmtree(OUTPUT, ignore_errors=True)
-    OUTPUT.mkdir(parents=True)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     for path in files:
         print(f"Exported: {export(path).relative_to(ROOT)}")
     return 0

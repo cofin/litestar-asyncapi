@@ -16,10 +16,14 @@ import json
 import posixpath
 import re
 import sys
+import tomllib
 from pathlib import Path
+from urllib.parse import urljoin
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
+REDIRECT_MARKER = "<!-- litestar-asyncapi:redirect-stub -->"
+LEGACY_FRAGMENTS_PATH = "reference/_legacy-fragments.json"
 
 REDIRECTS: dict[str, str] = {
     "getting-started.html": "learn/installation/",
@@ -56,27 +60,60 @@ REDIRECTS: dict[str, str] = {
 PRESERVED = re.compile(r"<(pre|textarea|script|style)\b.*?</\1>", re.DOTALL | re.IGNORECASE)
 INDENTATION = re.compile(r"\n\s+")
 
-STUB = """<!DOCTYPE html>
+STUB = f"""<!DOCTYPE html>
+{REDIRECT_MARKER}
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Redirecting</title>
 <meta name="robots" content="noindex">
-<link rel="canonical" href="{href}">
-<script>const fragments = {fragments}; let fragment = location.hash.slice(1); while (fragment && !Object.hasOwn(fragments, fragment)) fragment = fragment.includes('.') ? fragment.slice(0, fragment.lastIndexOf('.')) : ''; location.replace(fragments[fragment] || {target} + location.hash);</script>
-<meta http-equiv="refresh" content="0; url={href}">
+<link rel="canonical" href="{{canonical}}">
+<script>location.replace({{target}} + location.hash);</script>
+<meta http-equiv="refresh" content="0; url={{href}}">
 </head>
 <body>
-<p>This page has moved to <a href="{href}">{href}</a>.</p>
+<p>This page has moved to <a href="{{href}}">{{href}}</a>.</p>
 </body>
 </html>
 """
+
+REFERENCE_STUB = f"""<!DOCTYPE html>
+{REDIRECT_MARKER}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Redirecting</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="{{canonical}}">
+<script>(async () => {{{{ const target = {{target}}; const hash = location.hash; if (!hash) {{{{ location.replace(target); return; }}}} try {{{{ const response = await fetch({{fragments_url}}); if (response.ok) {{{{ const fragments = await response.json(); let fragment = hash.slice(1); while (fragment && !Object.hasOwn(fragments, fragment)) fragment = fragment.includes('.') ? fragment.slice(0, fragment.lastIndexOf('.')) : ''; if (fragment) {{{{ const [page, anchor] = fragments[fragment]; location.replace({{root}} + page + '#' + anchor); return; }}}} }}}} }}}} catch {{{{}}}} location.replace(target + hash); }}}})();</script>
+<meta http-equiv="refresh" content="0; url={{href}}">
+</head>
+<body>
+<p>This page has moved to <a href="{{href}}">{{href}}</a>.</p>
+</body>
+</html>
+"""
+
+
+def load_site_url(config_path: Path = ROOT / "zensical.toml") -> str:
+    """Return the normalized site URL from ``zensical.toml`` with a single trailing slash."""
+    config = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    site_url = config.get("project", {}).get("site_url")
+    if not isinstance(site_url, str) or not site_url.strip():
+        msg = f"{config_path}: [project].site_url must be a non-empty string"
+        raise ValueError(msg)
+    return site_url.strip().rstrip("/") + "/"
 
 
 def relative_target(source: str, target: str) -> str:
     """Return the target URL relative to the directory that serves the stub."""
     relative = posixpath.relpath(target, posixpath.dirname(source) or ".")
     return "./" if relative == "." else f"{relative}/"
+
+
+def relative_asset(source: str, target: str) -> str:
+    """Return a file asset path relative to the directory that serves the stub."""
+    return posixpath.relpath(target, posixpath.dirname(source) or ".")
 
 
 def legacy_api_fragments(site: Path) -> dict[str, tuple[str, str]]:
@@ -90,10 +127,17 @@ def legacy_api_fragments(site: Path) -> dict[str, tuple[str, str]]:
             "litestar_asyncapi",
         )
     ]
-    fragments = {}
+    fragments: dict[str, tuple[str, str]] = {}
     for page in sorted(site.rglob("index.html")):
-        target = page.parent.relative_to(site).as_posix() + "/"
-        for encoded in re.findall(r'\bid="([^"]+)"', page.read_text(encoding="utf-8")):
+        rel_posix = page.relative_to(site).as_posix()
+        if rel_posix in REDIRECTS:
+            continue
+        content = page.read_text(encoding="utf-8")
+        if REDIRECT_MARKER in content:
+            continue
+        parent = page.parent.relative_to(site).as_posix()
+        target = "./" if parent == "." else parent + "/"
+        for encoded in re.findall(r'\bid="([^"]+)"', content):
             anchor = html.unescape(encoded)
             if anchor.startswith("litestar_asyncapi."):
                 fragments[anchor] = (target, anchor)
@@ -112,30 +156,38 @@ def legacy_api_fragments(site: Path) -> dict[str, tuple[str, str]]:
     return fragments
 
 
-def write_redirects(site: Path) -> list[Path]:
-    """Write one stub per former URL and return the written files."""
-    written = []
+def write_redirects(site: Path, *, site_url: str | None = None) -> list[Path]:
+    """Write the shared legacy fragment map and one stub per former URL, returning written stubs."""
+    resolved_site_url = load_site_url() if site_url is None else site_url.strip().rstrip("/") + "/"
     fragments = legacy_api_fragments(site)
+    fragments_file = site / LEGACY_FRAGMENTS_PATH
+    fragments_file.parent.mkdir(parents=True, exist_ok=True)
+    serialized_fragments = {key: [page, anchor] for key, (page, anchor) in fragments.items()}
+    fragments_file.write_text(json.dumps(serialized_fragments, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+    written = []
     for source, target in REDIRECTS.items():
         path = site / source
-        if path.exists():
+        if path.exists() and REDIRECT_MARKER not in path.read_text(encoding="utf-8"):
             msg = f"{source}: a built page already exists where the redirect stub belongs"
             raise FileExistsError(msg)
         href = relative_target(source, target)
+        canonical = urljoin(resolved_site_url, target)
         path.parent.mkdir(parents=True, exist_ok=True)
-        targets = {
-            old: relative_target(source, destination) + "#" + anchor
-            for old, (destination, anchor) in fragments.items()
-            if source.startswith("reference/")
-        }
-        path.write_text(
-            STUB.format(
+        if source.startswith("reference/"):
+            rendered = REFERENCE_STUB.format(
+                canonical=html.escape(canonical, quote=True),
                 href=html.escape(href, quote=True),
                 target=json.dumps(href),
-                fragments=json.dumps(targets).replace("<", "\\u003c"),
-            ),
-            encoding="utf-8",
-        )
+                fragments_url=json.dumps(relative_asset(source, LEGACY_FRAGMENTS_PATH)),
+                root=json.dumps(relative_target(source, "./")),
+            )
+        else:
+            rendered = STUB.format(
+                canonical=html.escape(canonical, quote=True),
+                href=html.escape(href, quote=True),
+                target=json.dumps(href),
+            )
+        path.write_text(rendered, encoding="utf-8")
         written.append(path)
     return written
 

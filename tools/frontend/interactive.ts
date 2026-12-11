@@ -4,18 +4,66 @@ import { createWsPlugin } from 'asyncapi-ws-plugin';
 
 const containers: unknown[] = ['object', 'array'];
 
+function isNullSchema(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false;
+  const { type } = schema as Record<string, unknown>;
+  return type === 'null' || (Array.isArray(type) && type.length > 0 && type.every(member => member === 'null'));
+}
+
+function isConflictingAllOfBranch(schema: unknown, seen: WeakSet<object>): boolean {
+  if (schema === false) return true;
+  if (typeof schema !== 'object' || schema === null) return false;
+  const record = schema as Record<string, unknown>;
+  const { type, not, allOf } = record;
+  if (
+    not !== null
+    && typeof not === 'object'
+    && !Array.isArray(not)
+    && Object.keys(not as object).every(key => key.startsWith('x-parser-'))
+  ) {
+    return true;
+  }
+  if (typeof type === 'string') return !containers.includes(type);
+  if (Array.isArray(type)) {
+    return !type.some(member => containers.includes(member)) || type.some(member => member !== 'null' && !containers.includes(member));
+  }
+  if (Array.isArray(allOf) && !seen.has(schema)) {
+    seen.add(schema);
+    const conflict = allOf.some(branch => isConflictingAllOfBranch(branch, seen));
+    seen.delete(schema);
+    return conflict;
+  }
+  return false;
+}
+
 function isJsonContainer(schema: unknown, seen = new WeakSet<object>()): boolean {
   if (typeof schema !== 'object' || schema === null || seen.has(schema)) return false;
-  const { type, oneOf, anyOf } = schema as Record<string, unknown>;
+  const { type, oneOf, anyOf, allOf } = schema as Record<string, unknown>;
   if (typeof type === 'string') return containers.includes(type);
   if (Array.isArray(type)) {
     return type.some(member => containers.includes(member)) && type.every(member => member === 'null' || containers.includes(member));
   }
   seen.add(schema);
-  const members = Array.isArray(oneOf) ? oneOf : anyOf;
-  const supported = Array.isArray(members) && members.length > 0 && members.every(member => isJsonContainer(member, seen));
-  seen.delete(schema);
-  return supported;
+  try {
+    if (Array.isArray(oneOf) || Array.isArray(anyOf)) {
+      const members = Array.isArray(oneOf) ? oneOf : (anyOf as unknown[]);
+      return (
+        members.length > 0
+        && members.some(member => isJsonContainer(member, seen))
+        && members.every(member => isJsonContainer(member, seen) || isNullSchema(member))
+      );
+    }
+    if (Array.isArray(allOf)) {
+      return (
+        allOf.length > 0
+        && !allOf.some(branch => isConflictingAllOfBranch(branch, seen))
+        && allOf.some(branch => isJsonContainer(branch, seen))
+      );
+    }
+    return false;
+  } finally {
+    seen.delete(schema);
+  }
 }
 
 export function supportsWire(context: ComponentSlotProps<PluginSlot.OPERATION>['context']): boolean {

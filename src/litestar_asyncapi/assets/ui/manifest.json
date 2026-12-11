@@ -908,7 +908,7 @@
     ]
   },
   "tools/frontend/interactive.ts": {
-    "file": "assets/interactive-CJV30Cfv.js",
+    "file": "assets/interactive-DhWjLgal.js",
     "name": "interactive",
     "src": "tools/frontend/interactive.ts",
     "isDynamicEntry": true,
@@ -918,7 +918,7 @@
     ]
   },
   "tools/frontend/react.ts": {
-    "file": "assets/react-D0yHDf_n.js",
+    "file": "assets/react-CULo5nQx.js",
     "name": "react",
     "src": "tools/frontend/react.ts",
     "isEntry": true,
@@ -935,7 +935,7 @@
     ]
   },
   "tools/frontend/scalar.ts": {
-    "file": "assets/scalar-QljgO4Eu.js",
+    "file": "assets/scalar-DNmPAJu1.js",
     "name": "scalar",
     "src": "tools/frontend/scalar.ts",
     "isEntry": true,

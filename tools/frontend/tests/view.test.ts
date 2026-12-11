@@ -29,3 +29,26 @@ test('known websocket binding schema references follow unwrapped components', ()
   expect(result.components.channelBindings.Test.ws.headers.$ref).toBe('#/components/schemas/Query');
   expect(reference.$ref).toBe('#/components/schemas/Query/schema');
 });
+
+test('percent-encoded and raw percent $ref segments rewrite per token without corruption or URIError', () => {
+  const document = {
+    components: {
+      schemas: {
+        'My%Schema': {
+          schemaFormat: 'application/schema+json;version=draft-07',
+          schema: {
+            properties: {
+              'a?b#c 100%': { type: 'string' },
+              '100%': { type: 'string' },
+            },
+          },
+        },
+        EncodedRef: { $ref: '#/components/schemas/My%25Schema/schema/properties/a%3Fb%23c%20100%25' },
+        RawPercentRef: { $ref: '#/components/schemas/My%Schema/schema/properties/100%' },
+      },
+    },
+  };
+  const result = reactView(document);
+  expect(result.components.schemas.EncodedRef.$ref).toBe('#/components/schemas/My%25Schema/properties/a%3Fb%23c%20100%25');
+  expect(result.components.schemas.RawPercentRef.$ref).toBe('#/components/schemas/My%25Schema/properties/100%25');
+});

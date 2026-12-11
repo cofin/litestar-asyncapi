@@ -82,18 +82,26 @@ def public_docstrings(tree: ast.Module) -> Iterator[tuple[int, str, str]]:
 
 def missing_field_docstrings(tree: ast.Module) -> Iterator[tuple[int, str]]:
     """Yield the line and qualified name of every undocumented public dataclass field."""
-    for node in tree.body:
-        if not isinstance(node, ast.ClassDef) or node.name.startswith("_") or not is_dataclass(node):
-            continue
-        for index, statement in enumerate(node.body):
-            if not isinstance(statement, ast.AnnAssign) or not isinstance(statement.target, ast.Name):
+    stack: list[tuple[str, list[ast.stmt]]] = [("", tree.body)]
+    while stack:
+        prefix, body = stack.pop()
+        nested: list[tuple[str, list[ast.stmt]]] = []
+        for node in body:
+            if not isinstance(node, ast.ClassDef) or node.name.startswith("_"):
                 continue
-            name = statement.target.id
-            if name.startswith("_") or is_class_var(statement.annotation):
-                continue
-            following = node.body[index + 1] if index + 1 < len(node.body) else None
-            if string_value(following) is None:
-                yield statement.lineno, f"{node.name}.{name}"
+            qualname = f"{prefix}{node.name}"
+            if is_dataclass(node):
+                for index, statement in enumerate(node.body):
+                    if not isinstance(statement, ast.AnnAssign) or not isinstance(statement.target, ast.Name):
+                        continue
+                    name = statement.target.id
+                    if name.startswith("_") or is_class_var(statement.annotation):
+                        continue
+                    following = node.body[index + 1] if index + 1 < len(node.body) else None
+                    if string_value(following) is None:
+                        yield statement.lineno, f"{qualname}.{name}"
+            nested.append((f"{qualname}.", node.body))
+        stack.extend(reversed(nested))
 
 
 def scan(root: Path) -> list[str]:
@@ -116,7 +124,8 @@ def scan(root: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     """Scan the package, or the given directories, and return a process exit code."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    description = (__doc__ or "Check public docstrings.").splitlines()[0]
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("roots", nargs="*", type=Path, default=[PACKAGE], help="package directories to scan")
     arguments = parser.parse_args(argv)
     errors = [error for root in arguments.roots for error in scan(root.resolve())]

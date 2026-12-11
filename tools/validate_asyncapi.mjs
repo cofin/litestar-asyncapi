@@ -17,7 +17,8 @@ for (const version of ['3.0.0', '3.1.0']) {
 const objectMaps = new Set([
   'channels', 'operations', 'servers', 'messages', 'parameters', 'schemas', 'messageTraits',
   'operationTraits', 'securitySchemes', 'correlationIds', 'replies', 'replyAddresses',
-  'serverVariables', 'properties', 'patternProperties', 'definitions', '$defs', 'variables', 'dependencies', 'dependentSchemas',
+  'serverVariables', 'properties', 'patternProperties', 'definitions', '$defs', 'variables',
+  'dependencies', 'dependentSchemas', 'serverBindings', 'channelBindings', 'operationBindings', 'messageBindings',
 ]);
 const literalFields = new Set(['examples', 'example', 'const', 'default', 'enum']);
 

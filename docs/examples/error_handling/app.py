@@ -14,16 +14,13 @@ error conditions and how the AsyncAPI documentation reflects the message schemas
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Any
 
-from litestar import Litestar, websocket_listener
+from litestar import Litestar, WebSocket, websocket_listener
 from litestar.dto import DataclassDTO
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
 from litestar_asyncapi.spec import Server
-
-if TYPE_CHECKING:
-    from litestar import WebSocket
 
 __all__ = ("ErrorPayload", "ErrorResponse", "error_demo")
 
@@ -59,7 +56,7 @@ _INTENTIONAL_ERROR_MSG = "Intentional error triggered by client"
     return_dto=DataclassDTO[ErrorResponse],
     signature_namespace={"ErrorPayload": ErrorPayload, "ErrorResponse": ErrorResponse},
 )
-async def error_demo(socket: "WebSocket", data: ErrorPayload) -> ErrorResponse:
+async def error_demo(socket: WebSocket[Any, Any, Any], data: ErrorPayload) -> ErrorResponse:
     """Handle messages and demonstrate error scenarios.
 
     Supported actions:
