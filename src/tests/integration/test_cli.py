@@ -32,10 +32,19 @@ def invoke(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_headless_export_matches_http() -> None:
+    import msgspec.json
+
+    from litestar_asyncapi import AsyncAPIPlugin
+
     result = invoke()
     assert result.returncode == 0, result.stderr
     with TestClient(http_app) as client:
         assert json.loads(result.stdout) == client.get("/asyncapi/asyncapi.json").json()
+    expected_formatted = (
+        msgspec.json.format(http_app.plugins.get(AsyncAPIPlugin).get_asyncapi_json(http_app), indent=2).decode("utf-8")
+        + "\n"
+    )
+    assert result.stdout == expected_formatted
     document = json.loads(result.stdout)
     assert document["servers"]["local"] == {"host": "localhost:8000", "protocol": "ws"}
     messages = document["channels"]["/events"]["messages"]
@@ -80,12 +89,36 @@ def test_write_failure_and_invalid_format(tmp_path: Path) -> None:
 def test_committed_generated_fixtures_match_export(name: str, version: str) -> None:
     from importlib import import_module
 
+    import msgspec.json
+
     from litestar_asyncapi import AsyncAPIPlugin
 
     module = import_module(f"tests.fixtures.apps.{name}")
     app = module.app_3_0 if version == "3.0.0" else module.app_3_1
-    plugin = next(plugin for plugin in app.plugins if isinstance(plugin, AsyncAPIPlugin))
+    plugin = app.plugins.get(AsyncAPIPlugin)
     committed = FIXTURE.parents[1] / "asyncapi" / f"{name}-{version}.json"
-    exported = plugin.get_asyncapi_json(app).decode("utf-8")
+    exported = msgspec.json.format(plugin.get_asyncapi_json(app), indent=2).decode("utf-8")
     assert "prefixItems" not in exported
     assert committed.read_text(encoding="utf-8") == exported + "\n"
+
+
+def test_lazy_pyyaml_raises_missing_dependency_when_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+
+    import click
+    from litestar.exceptions import MissingDependencyException
+
+    from litestar_asyncapi import AsyncAPIPlugin
+    from litestar_asyncapi.asyncapi import serialization
+
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    cli_module = importlib.reload(importlib.import_module("litestar_asyncapi.cli"))
+
+    with pytest.raises(MissingDependencyException, match=r"pyyaml.*yaml"):
+        serialization.encode_document_yaml({"asyncapi": "3.1.0"})
+
+    root = click.Group()
+    cli_module.register_commands(root, AsyncAPIPlugin())
+    export_cmd = root.commands["asyncapi"].commands["export"]
+    with pytest.raises(MissingDependencyException, match=r"pyyaml.*yaml"):
+        export_cmd.callback(http_app, "yaml", None, False)

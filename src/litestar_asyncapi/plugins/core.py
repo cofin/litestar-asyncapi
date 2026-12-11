@@ -1,18 +1,21 @@
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
+from litestar import Request
 from litestar.channels import ChannelsPlugin
 from litestar.enums import MediaType
 from litestar.exceptions import ImproperlyConfiguredException, NotFoundException
 from litestar.handlers import get
-from litestar.plugins import InitPluginProtocol
+from litestar.openapi.plugins import JsonRenderPlugin
+from litestar.params import FromPath
+from litestar.plugins import CLIPlugin, InitPlugin, ReceiveRoutePlugin
 from litestar.response import Response
 from litestar.router import Router
-from litestar.serialization import decode_json, encode_json, get_serializer
 from litestar.static_files import create_static_files_router
 from litestar.status_codes import HTTP_404_NOT_FOUND
 
 from litestar_asyncapi._compat import ChannelsPluginTopics, channels_plugin_topics
+from litestar_asyncapi.asyncapi.serialization import normalize_json_document
 from litestar_asyncapi.docs import asset_directory, renderer_name
 
 if TYPE_CHECKING:
@@ -20,6 +23,7 @@ if TYPE_CHECKING:
     from litestar import Litestar
     from litestar.config.app import AppConfig
     from litestar.handlers import HTTPRouteHandler
+    from litestar.routes import BaseRoute
 
     from litestar_asyncapi.config import AsyncAPIConfig
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
@@ -27,12 +31,7 @@ if TYPE_CHECKING:
 
 __all__ = ("AsyncAPIPlugin",)
 
-
-def _handle_docs_path_not_found(path: str = "/") -> Response[Any]:
-    if path.endswith((".json", ".yaml", ".yml")):
-        raise NotFoundException
-
-    content = b"""
+_NOT_FOUND_HTML = b"""
     <!DOCTYPE html>
     <html>
         <head>
@@ -45,10 +44,22 @@ def _handle_docs_path_not_found(path: str = "/") -> Response[Any]:
         </body>
     </html>
     """
-    return Response(content, media_type=MediaType.HTML, status_code=HTTP_404_NOT_FOUND)
 
 
-class AsyncAPIPlugin(InitPluginProtocol):
+def _handle_docs_root_not_found() -> Response[bytes]:
+    """Return an HTML 404 response for an unconfigured documentation root path."""
+    return Response(_NOT_FOUND_HTML, media_type=MediaType.HTML, status_code=HTTP_404_NOT_FOUND)
+
+
+def _handle_docs_path_not_found(path: FromPath[str]) -> Response[bytes]:
+    """Return an HTML 404 or raise ``NotFoundException`` for missing schema extensions."""
+    if path.endswith((".json", ".yaml", ".yml")):
+        raise NotFoundException
+
+    return Response(_NOT_FOUND_HTML, media_type=MediaType.HTML, status_code=HTTP_404_NOT_FOUND)
+
+
+class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
     """Generate the application's AsyncAPI document and serve its documentation routes.
 
     One instance belongs to one application, and an application accepts one instance.
@@ -84,6 +95,11 @@ class AsyncAPIPlugin(InitPluginProtocol):
         self._cached_schema = None
         self._cached_json = None
 
+    def receive_route(self, route: "BaseRoute") -> None:
+        """Invalidate cached documents when routes are dynamically registered."""
+        del route
+        self.clear_cache()
+
     def _get_document(self, app: "Litestar") -> tuple["AsyncAPI", dict[str, Any], bytes]:
         if self._app is None:
             self._app = app
@@ -102,11 +118,13 @@ class AsyncAPIPlugin(InitPluginProtocol):
 
         from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 
-        document = AsyncAPIGenerator(app=app, config=self.config).build_asyncapi()
+        generator = AsyncAPIGenerator(app=app, config=self.config)
+        document = generator.build_asyncapi()
+        cached_raw = getattr(generator, "last_raw_schema", None)
+        raw_schema = cached_raw if cached_raw is not None else document.to_schema()
         if self.config.use_cache:
             document = deepcopy(document)
-        encoded = encode_json(document.to_schema(), serializer=get_serializer(app.type_encoders))
-        schema = decode_json(encoded)
+        encoded, schema = normalize_json_document(raw_schema, app.type_encoders)
         if self.config.use_cache:
             self._cached_asyncapi, self._cached_schema, self._cached_json = document, schema, encoded
         return document, schema, encoded
@@ -117,7 +135,8 @@ class AsyncAPIPlugin(InitPluginProtocol):
 
     def get_asyncapi_schema(self, app: "Litestar") -> dict[str, Any]:
         """Return a defensive copy of the canonical JSON-compatible document."""
-        return deepcopy(self._get_document(app)[1])
+        schema = self._get_document(app)[1]
+        return deepcopy(schema) if self.config.use_cache else schema
 
     def get_asyncapi_json(self, app: "Litestar") -> bytes:
         """Return immutable canonical JSON bytes for the bound application."""
@@ -149,6 +168,8 @@ class AsyncAPIPlugin(InitPluginProtocol):
         router.register(create_static_files_router("/assets", directories=[asset_directory()], name=names["assets"]))
 
         def create_handler(plugin: "AsyncAPIRenderPlugin") -> "HTTPRouteHandler":
+            from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
+
             paths = list(plugin.paths)
 
             @get(
@@ -158,7 +179,14 @@ class AsyncAPIPlugin(InitPluginProtocol):
                 media_type=plugin.media_type,
                 sync_to_thread=False,
             )
-            def _handler(request: Any) -> bytes:
+            def _handler(request: Request[Any, Any, Any]) -> bytes:
+                if (
+                    type(plugin) is JsonRenderPlugin
+                    and request.route_handler.resolve_type_encoders() == request.app.type_encoders
+                ):
+                    return self.get_asyncapi_json(request.app)
+                if type(plugin) is AsyncAPIUIRenderPlugin:
+                    return plugin.render(request, self._get_document(request.app)[1])
                 return plugin.render(request, self.get_asyncapi_schema(request.app))
 
             return _handler
@@ -167,12 +195,10 @@ class AsyncAPIPlugin(InitPluginProtocol):
             router.register(create_handler(render_plugin))
 
         root_configured = any(p.has_path("/") for p in plugins)
-        not_found_handler_paths = ["/{path:str}"]
         if not root_configured:
-            not_found_handler_paths.append("/")
-
+            router.register(get("/", media_type=MediaType.HTML, sync_to_thread=False)(_handle_docs_root_not_found))
         router.register(
-            get(not_found_handler_paths, media_type=MediaType.HTML, sync_to_thread=False)(_handle_docs_path_not_found)
+            get("/{path:str}", media_type=MediaType.HTML, sync_to_thread=False)(_handle_docs_path_not_found)
         )
 
         for render_plugin in plugins:

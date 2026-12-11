@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from litestar.enums import MediaType
 from litestar.openapi.plugins import JsonRenderPlugin, OpenAPIRenderPlugin, YamlRenderPlugin
-from litestar.serialization import decode_json, encode_json, get_serializer
 
 from litestar_asyncapi.docs import bootstrap_html
 
@@ -61,10 +60,7 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         bootstrap = bootstrap_html(
             request,
             entry="react" if self.renderer == "asyncapi" else "scalar",
-            options={
-                **decode_json(encode_json(self._config, serializer=get_serializer(request.app.type_encoders))),
-                "interactive": self.interactive,
-            },
+            options={**self._config, "interactive": self.interactive},
         )
         escaped_title = html.escape(title, quote=True)
         limitation = (

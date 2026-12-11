@@ -6,6 +6,7 @@ from litestar import Litestar, get, websocket_listener
 from litestar.channels.backends.memory import MemoryChannelsBackend
 from litestar.channels.plugin import ChannelsPlugin
 from litestar.handlers.websocket_handlers.stream import websocket_stream
+from litestar.params import FromPath
 from litestar.response import ServerSentEvent
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig, asyncapi_message
@@ -53,7 +54,7 @@ async def _events() -> AsyncGenerator[str, None]:
 
 @asyncapi_message(action="send", payload=Price, name="price", examples=[Price(symbol="ACME", amount=1.5)])
 @get("/prices/{symbol:str}")
-async def prices(symbol: str) -> ServerSentEvent:
+async def prices(symbol: FromPath[str]) -> ServerSentEvent:
     return ServerSentEvent(_events())
 
 

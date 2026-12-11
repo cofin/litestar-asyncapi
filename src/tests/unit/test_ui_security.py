@@ -70,3 +70,31 @@ def test_bootstrap_manifest_rejects_legacy_frontend_key(tmp_path: Path, monkeypa
     match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', html)
     assert match is not None
     assert "entryUrl" not in json.loads(match[1])
+
+
+def test_bootstrap_config_uses_router_type_encoders_without_decode_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litestar import Router
+
+    from litestar_asyncapi.plugins import renderers as renderers_module
+
+    class CustomOption:
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+    assert not hasattr(renderers_module, "decode_json")
+    renderer = AsyncAPIUIRenderPlugin(config={"custom": CustomOption("</script><script>alert(1)</script>")})
+    plugin = AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(enabled=False, render_plugins=[renderer])))
+    router = Router(
+        "/mounted",
+        route_handlers=[plugin.create_docs_router()],
+        type_encoders={CustomOption: lambda item: {"encoded": item.text}},
+    )
+    app = Litestar([router], plugins=[plugin])
+    with TestClient(app) as client:
+        html = client.get("/mounted/asyncapi/").text
+
+    assert "</script><script>alert(1)</script>" not in html
+    assert r"\u003c/script>" in html
+    match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', html)
+    assert match is not None
+    assert json.loads(match[1])["options"]["custom"] == {"encoded": "</script><script>alert(1)</script>"}

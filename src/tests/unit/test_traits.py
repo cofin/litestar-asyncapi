@@ -1,7 +1,7 @@
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import cast
 
-from litestar import Litestar, websocket
+from litestar import Litestar, WebSocket, websocket
 
 from litestar_asyncapi import AsyncAPIConfig, asyncapi_message, asyncapi_operation
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
@@ -24,7 +24,7 @@ def test_traits_are_emitted_and_referenced() -> None:
     @asyncapi_operation(action=OperationAction.RECEIVE, traits=["common"])
     @asyncapi_message(action="receive", payload=Payload, traits=["commonMsg"])
     @websocket("/ws")
-    async def handler(socket: Any) -> None:
+    async def handler(socket: WebSocket) -> None:
         return None
 
     app = Litestar(route_handlers=[handler])

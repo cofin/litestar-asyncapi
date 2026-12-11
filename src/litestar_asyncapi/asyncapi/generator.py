@@ -2,7 +2,7 @@ import json
 import re
 import warnings
 from copy import deepcopy
-from dataclasses import dataclass, fields, is_dataclass, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
 from urllib.parse import quote, unquote
 
@@ -34,6 +34,7 @@ from litestar_asyncapi.asyncapi.openapi import (
     inherited_servers,
 )
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
+from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.asyncapi.utils.examples import generate_example, normalize_examples
 from litestar_asyncapi.spec import (
     AsyncAPI,
@@ -73,6 +74,12 @@ class AsyncAPIGenerator:
     """Application whose routes and plugins are documented."""
     config: "AsyncAPIConfig"
     """Configuration that supplies metadata, explicit contracts and discovery flags."""
+    _last_raw_schema: dict[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def last_raw_schema(self) -> dict[str, Any] | None:
+        """Return the un-normalized schema dict produced by the latest ``build_asyncapi`` call."""
+        return self._last_raw_schema
 
     def build_asyncapi(self) -> AsyncAPI:
         """Build an AsyncAPI document object.
@@ -80,6 +87,7 @@ class AsyncAPIGenerator:
         Returns:
             The generated AsyncAPI document.
         """
+        self._last_raw_schema = None
         schema_generator = AsyncAPISchemaGenerator(self.app)
         openapi = self.app.openapi_config
         document = AsyncAPI(
@@ -115,7 +123,9 @@ class AsyncAPIGenerator:
         )
 
         _merge_components(document.components.schemas, schema_generator.components(), "schemas")
-        _validate_references(document.to_schema())
+        raw_schema = document.to_schema()
+        _validate_references(raw_schema)
+        self._last_raw_schema = raw_schema
 
         return document
 
@@ -125,7 +135,9 @@ class AsyncAPIGenerator:
         Returns:
             The generated AsyncAPI document as a ``dict``.
         """
-        return self.build_asyncapi().to_schema()
+        document = self.build_asyncapi()
+        raw_schema = self._last_raw_schema if self._last_raw_schema is not None else document.to_schema()
+        return cast("dict[str, Any]", normalize_json_value(raw_schema, self.app.type_encoders))
 
 
 def _default_operation_id(channel_key: str, action: OperationAction) -> str:

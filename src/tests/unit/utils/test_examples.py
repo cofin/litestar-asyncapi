@@ -84,7 +84,6 @@ def test_examples_use_application_encoders_and_preserve_metadata() -> None:
 
 def test_generation_does_not_mutate_shared_random_state() -> None:
     from faker import Faker
-    from litestar._openapi.schema_generation.examples import ExampleFactory
     from polyfactory.factories.dataclass_factory import DataclassFactory
 
     @dataclass
@@ -96,13 +95,13 @@ def test_generation_does_not_mutate_shared_random_state() -> None:
         __set_as_default_factory_for_type__ = True
 
     random_state = getstate()
-    native_state = ExampleFactory.__random__.getstate()
+    base_state = DataclassFactory.__random__.getstate()
     registered_state = Registered.__random__.getstate()
     faker_state = Faker().random.getstate()
     example = generate_example(FieldDefinition.from_annotation(Payload), config=AsyncAPIConfig(create_examples=True))
     assert isinstance(example["value"], int)
     assert getstate() == random_state
-    assert ExampleFactory.__random__.getstate() == native_state
+    assert DataclassFactory.__random__.getstate() == base_state
     assert Registered.__random__.getstate() == registered_state
     assert Faker().random.getstate() == faker_state
 
@@ -177,3 +176,80 @@ def test_generated_decimal_uuid_and_pydantic_aliases(prefer_alias: bool) -> None
         }),
         Payload,
     )
+
+
+def test_attrs_and_no_private_example_factory_import(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    import attrs
+
+    @attrs.define
+    class AttrsPayload:
+        name: str
+        count: int
+
+    @dataclass
+    class DcPayload:
+        value: int
+
+    class StructPayload(msgspec.Struct):
+        label: str
+
+    class DictPayload(TypedDict):
+        ok: bool
+
+    monkeypatch.setitem(sys.modules, "litestar._openapi.schema_generation.examples", None)
+    monkeypatch.setitem(sys.modules, "pydantic", None)
+    cfg = AsyncAPIConfig(create_examples=True)
+    attrs_ex = generate_example(FieldDefinition.from_annotation(AttrsPayload), config=cfg)
+    assert isinstance(attrs_ex["name"], str)
+    assert isinstance(attrs_ex["count"], int)
+    assert isinstance(generate_example(FieldDefinition.from_annotation(DcPayload), config=cfg)["value"], int)
+    assert isinstance(generate_example(FieldDefinition.from_annotation(StructPayload), config=cfg)["label"], str)
+    assert isinstance(generate_example(FieldDefinition.from_annotation(DictPayload), config=cfg)["ok"], bool)
+
+
+def test_lazy_imports_defer_optional_packages() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "import litestar_asyncapi\n"
+        "import litestar_asyncapi.cli\n"
+        "import litestar_asyncapi.asyncapi.utils.examples\n"
+        "for mod in ('polyfactory', 'faker'):\n"
+        "    assert mod not in sys.modules, f'{mod} eagerly imported'\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_unset_union_and_plugin_sentinels() -> None:
+    from litestar.plugins.pydantic import PydanticPlugin
+    from pydantic.fields import PydanticUndefined
+
+    cfg = AsyncAPIConfig(create_examples=True)
+    app = Litestar([], plugins=[PydanticPlugin()])
+
+    single_unset = generate_example(FieldDefinition.from_annotation(int | msgspec.UnsetType), config=cfg, app=app)
+    assert isinstance(single_unset, int) and not isinstance(single_unset, bool)
+
+    multi_unset = generate_example(FieldDefinition.from_annotation(int | str | msgspec.UnsetType), config=cfg, app=app)
+    assert isinstance(multi_unset, (int, str))
+
+    assert isinstance(
+        generate_example(FieldDefinition.from_annotation(int, default=msgspec.UNSET), config=cfg, app=app), int
+    )
+    assert isinstance(
+        generate_example(FieldDefinition.from_annotation(int, default=PydanticUndefined), config=cfg, app=app), int
+    )
+
+
+def test_unserializable_default_raises_warning_and_returns_unset() -> None:
+    class Opaque:
+        pass
+
+    field = FieldDefinition.from_annotation(Opaque, default=Opaque())
+    with pytest.warns(UserWarning, match="Omitting automatic AsyncAPI example"):
+        assert generate_example(field, config=AsyncAPIConfig(create_examples=True)) is UNSET

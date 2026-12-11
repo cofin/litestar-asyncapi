@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from typing import Any
 
-from litestar import Litestar, websocket
+from litestar import Litestar, WebSocket, websocket
 
 from litestar_asyncapi import asyncapi_message, asyncapi_operation
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
@@ -25,7 +24,7 @@ def test_decorator_only_plain_websocket_creates_operations() -> None:
     @asyncapi_operation(action="send", operation_id="send", summary="outbound")
     @asyncapi_message(action="send", payload=OutPayload, name="Outbound")
     @websocket("/ws")
-    async def handler(socket: Any) -> None:
+    async def handler(socket: WebSocket) -> None:
         return None
 
     app = Litestar(route_handlers=[handler])

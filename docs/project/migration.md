@@ -9,12 +9,16 @@ messages. Python 3.11–3.15 is supported.
 - Import `AsyncAPIPlugin` from `litestar_asyncapi` or
   `litestar_asyncapi.plugins`. The singular `litestar_asyncapi.plugin` module
   is removed; the consolidated `plugins` package exports application and render
-  plugins.
+  plugins. `AsyncAPIPlugin` subclasses Litestar's concrete `InitPlugin`,
+  `CLIPlugin`, and `ReceiveRoutePlugin` classes and invalidates cached documents
+  automatically when `app.register(...)` dynamically adds routes.
 - Move flat documentation settings
   into `AsyncAPIConfig(docs=DocsConfig(...))`. Select `renderer="asyncapi"`
   (default) or `"scalar"` inside `DocsConfig`.
-- YAML routes now require `DocsConfig(yaml=True)`. There is no separate YAML
-  extra: current Litestar requires PyYAML even when the route is disabled.
+- YAML routes and CLI `--format yaml` require `DocsConfig(yaml=True)` or
+  `encode_document_yaml` with `pyyaml` installed (`litestar-asyncapi[yaml]` /
+  `litestar[standard]`); importing `litestar_asyncapi.cli` loads `pyyaml` lazily
+  and raises `MissingDependencyException` when unavailable.
 - `JsonRenderPlugin` and `YamlRenderPlugin` are native Litestar classes.
   `JSONRenderPlugin`, `YAMLRenderPlugin` and `PlaygroundRenderPlugin` were
   incorrect documentation names; use the actual mixed-case native names.

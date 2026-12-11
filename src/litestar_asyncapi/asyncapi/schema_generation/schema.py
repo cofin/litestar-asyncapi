@@ -8,6 +8,7 @@ from litestar_asyncapi._compat import (
     NativeDTOPayload,
     create_schema_creator,
     declared_schema_examples,
+    finalize_component_schemas,
     normalize_native_schema,
     resolve_annotation,
 )
@@ -98,7 +99,7 @@ class AsyncAPISchemaGenerator:
 
     def components(self) -> dict[str, Any]:
         """Finalize native component names and update previously returned reference dictionaries."""
-        components = self._creator.schema_registry.generate_components_schemas()
+        components = finalize_component_schemas(self._creator)
         for native, output, _ in self._outputs:
             converted = to_asyncapi_schema(normalize_native_schema(native, self._creator.null_fields))
             if isinstance(converted, dict):

@@ -1,4 +1,5 @@
-from dataclasses import asdict, dataclass, fields, is_dataclass
+import re
+from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
 __all__ = ("UNSET", "BaseSchemaObject")
 
 UNSET = Empty
+_EXTENSION_KEY_RE = re.compile(r"^x-[\w\d.\-_]+$")
 
 
 def _normalize_key(field_: "Field[Any]") -> str:
@@ -41,14 +43,20 @@ def _normalize_key(field_: "Field[Any]") -> str:
 
 
 def _normalize_value(value: Any) -> Any:
+    if value is UNSET:
+        return UNSET
     if isinstance(value, BaseSchemaObject):
         return value.to_schema()
     if is_dataclass(value) and not isinstance(value, type):
-        return {k: _normalize_value(v) for k, v in asdict(value).items()}
+        return {
+            item.name: _normalize_value(field_value)
+            for item in fields(value)
+            if (field_value := getattr(value, item.name)) is not UNSET
+        }
     if isinstance(value, dict):
-        return {_normalize_value(k): _normalize_value(v) for k, v in value.items()}
+        return {_normalize_value(k): _normalize_value(v) for k, v in value.items() if v is not UNSET}
     if isinstance(value, (list, tuple)):
-        return [_normalize_value(v) for v in value]
+        return [_normalize_value(v) for v in value if v is not UNSET]
     return value.value if isinstance(value, Enum) else value
 
 
@@ -93,10 +101,13 @@ class BaseSchemaObject:
 
             result[_normalize_key(field_)] = _normalize_value(raw_value)
 
-        for key, value in getattr(self, "extensions", {}).items():
-            if not isinstance(key, str) or not key.startswith("x-") or key in result:
+        extensions = getattr(self, "extensions", None) or {}
+        for key, value in extensions.items():
+            if not isinstance(key, str) or not _EXTENSION_KEY_RE.fullmatch(key) or key in result:
                 msg = f"Invalid specification extension: {key!r}"
                 raise ValueError(msg)
+            if value is UNSET:
+                continue
             result[key] = _normalize_value(value)
 
         return result

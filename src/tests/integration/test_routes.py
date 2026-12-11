@@ -91,7 +91,7 @@ def test_docs_under_asgi_mount_with_accumulated_root_path() -> None:
 
 def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
     from litestar import get
-    from litestar.di import Provide
+    from litestar.di import NamedDependency, Provide
 
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
 
@@ -101,7 +101,7 @@ def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
 
         def receive_router(self, router) -> None:
             @get("/dependency", sync_to_thread=False)
-            def dependency(token: str) -> dict[str, str]:
+            def dependency(token: NamedDependency[str]) -> dict[str, str]:
                 return {"token": token}
 
             router.register(dependency)
@@ -162,3 +162,24 @@ def test_nested_docs_route_configuration(enabled: bool) -> None:
         assert client.get("/events/asyncapi.json").status_code == (200 if enabled else 404)
         assert client.get("/events/playground").status_code == (200 if enabled else 404)
         assert client.get("/asyncapi/asyncapi.json").status_code == 404
+
+
+def test_split_404_fallback_without_root_renderer() -> None:
+    from litestar_asyncapi.plugins import JsonRenderPlugin
+
+    config = DocsConfig(render_plugins=[JsonRenderPlugin(path="/schema.json")])
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=config))])) as client:
+        root_missing = client.get("/asyncapi/")
+        assert root_missing.status_code == 404
+        assert root_missing.headers["content-type"].startswith("text/html")
+        assert "Error 404" in root_missing.text
+
+        path_missing = client.get("/asyncapi/missing")
+        assert path_missing.status_code == 404
+        assert path_missing.headers["content-type"].startswith("text/html")
+        assert "Error 404" in path_missing.text
+
+        for suffix in ("/asyncapi/missing.json", "/asyncapi/missing.yaml"):
+            ext_missing = client.get(suffix)
+            assert ext_missing.status_code == 404
+            assert "Error 404" not in ext_missing.text

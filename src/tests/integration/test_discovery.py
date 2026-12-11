@@ -378,6 +378,7 @@ def test_discovered_channels_carry_transport_markers() -> None:
 
 def test_server_sent_event_routes_become_send_channels() -> None:
     from litestar import Litestar, Router, get, websocket_listener
+    from litestar.params import FromPath
     from litestar.response import ServerSentEvent
 
     from litestar_asyncapi import asyncapi_message
@@ -394,7 +395,7 @@ def test_server_sent_event_routes_become_send_channels() -> None:
 
     @asyncapi_message(action="send", payload=Tick, name="tick", content_type="application/json")
     @get("/ticks/{symbol:str}", summary="HTTP summary", description="HTTP description", operation_id="httpTicks")
-    async def ticks(symbol: str) -> ServerSentEvent:
+    async def ticks(symbol: FromPath[str]) -> ServerSentEvent:
         return ServerSentEvent(iter([symbol]))
 
     @get("/feed")

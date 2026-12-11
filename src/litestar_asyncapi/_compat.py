@@ -1,13 +1,16 @@
+import contextlib
+import functools
+import importlib
+import operator
 import sys
 from dataclasses import dataclass, replace
 from enum import Enum
 from inspect import getclosurevars, unwrap
 from random import Random
-from types import SimpleNamespace
-from typing import Any, ClassVar, cast, get_args, get_origin, get_type_hints
+from types import SimpleNamespace, UnionType
+from typing import Any, ClassVar, Union, cast, get_args, get_origin, get_type_hints
 
 import msgspec
-from faker import Faker
 from litestar import Litestar
 from litestar._openapi.datastructures import SchemaRegistry
 from litestar._openapi.schema_generation.plugins.struct import StructSchemaPlugin
@@ -17,17 +20,36 @@ from litestar.dto import AbstractDTO
 from litestar.exceptions import MissingDependencyException
 from litestar.handlers.websocket_handlers.listener import WebsocketListenerRouteHandler
 from litestar.handlers.websocket_handlers.stream import WebSocketStreamHandler
-from litestar.openapi.spec import Reference, Schema
+from litestar.openapi.spec import Example, Reference, Schema
 from litestar.openapi.spec.base import BaseSchemaObject
+from litestar.openapi.spec.base import _normalize_key as _native_normalize_key
 from litestar.openapi.spec.enums import OpenAPIType
 from litestar.params import KwargDefinition
+from litestar.plugins import OpenAPISchemaPlugin
 from litestar.types import Empty
 from litestar.typing import FieldDefinition
-from polyfactory.factories.base import BaseFactory
 
-from litestar_asyncapi.spec.base import _normalize_key
-
-__all__ = ("create_schema_creator", "normalize_native_schema", "resolve_annotation")
+__all__ = (
+    "ChannelsPluginTopics",
+    "NativeDTOPayload",
+    "channels_plugin_topics",
+    "create_schema_creator",
+    "declared_schema_examples",
+    "finalize_component_schemas",
+    "generated_channels_mode",
+    "generated_channels_plugin",
+    "generated_channels_topic",
+    "is_undefined_default",
+    "iter_channels_plugins",
+    "native_example_value",
+    "normalize_native_schema",
+    "resolve_annotation",
+    "websocket_content_type",
+    "websocket_handler_callback",
+    "websocket_handler_name",
+    "websocket_payload",
+    "websocket_signature",
+)
 
 
 class _SchemaCreator(SchemaCreator):
@@ -142,7 +164,7 @@ def create_schema_creator(app: Litestar) -> _SchemaCreator:
     """Create an isolated native registry using the application's schema plugins."""
     prefer_alias = True
     try:
-        from litestar.plugins.pydantic.plugins.schema import PydanticSchemaPlugin
+        from litestar.plugins.pydantic import PydanticSchemaPlugin
     except MissingDependencyException:
         pass
     else:
@@ -158,6 +180,11 @@ def create_schema_creator(app: Litestar) -> _SchemaCreator:
     )
 
 
+def finalize_component_schemas(creator: _SchemaCreator) -> dict[str, Any]:
+    """Finalize and return native component schemas from the creator's isolated registry."""
+    return creator.schema_registry.generate_components_schemas()
+
+
 def resolve_annotation(annotation: Any, app: Litestar) -> FieldDefinition:
     """Resolve direct annotation names through the application's signature namespace."""
     if isinstance(annotation, str):
@@ -168,14 +195,26 @@ def resolve_annotation(annotation: Any, app: Litestar) -> FieldDefinition:
     return annotation if isinstance(annotation, FieldDefinition) else FieldDefinition.from_annotation(annotation)
 
 
+def _normalize_native_field_key(field: Any) -> str:
+    if "alias" in field.metadata:
+        alias = field.metadata["alias"]
+        if not isinstance(alias, str):
+            msg = 'metadata["alias"] must be a str'
+            raise TypeError(msg)
+        return alias
+    return str(_native_normalize_key(field.name))
+
+
 def normalize_native_schema(value: Any, null_fields: dict[int, set[str]] | None = None) -> Any:
     """Serialize native spec objects without pruning null entries from literal data."""
     if isinstance(value, BaseSchemaObject):
+        exclude = value._exclude_fields
+        nullable = (null_fields or {}).get(id(value), ())
         return {
-            _normalize_key(field): normalize_native_schema(getattr(value, field.name), null_fields)
+            _normalize_native_field_key(field): normalize_native_schema(field_value, null_fields)
             for field in value._iter_fields()
-            if field.name not in value._exclude_fields
-            and (getattr(value, field.name) is not None or field.name in (null_fields or {}).get(id(value), set()))
+            if field.name not in exclude
+            and ((field_value := getattr(value, field.name)) is not None or field.name in nullable)
         }
     if isinstance(value, dict):
         return {key: normalize_native_schema(item, null_fields) for key, item in value.items()}
@@ -206,20 +245,58 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
     return None
 
 
-def native_example_value(field: FieldDefinition) -> Any:
-    """Use an isolated native example factory without reseeding shared random state.
+def is_undefined_default(value: Any, app: Litestar) -> bool:
+    """Return ``True`` for ``Empty``, ``msgspec.UNSET``, or any plugin undefined sentinel."""
+    return (
+        value is Empty
+        or value is msgspec.UNSET
+        or any(
+            isinstance(plugin, OpenAPISchemaPlugin) and plugin.is_undefined_sentinel(value)
+            for plugin in app.plugins.openapi
+        )
+    )
 
-    Litestar's example factory module requires pydantic, so it is imported only when
-    automatic examples are requested. Without pydantic, enabling ``create_examples``
-    raises Litestar's ``MissingDependencyException`` naming the missing package.
-    """
-    from litestar._openapi.schema_generation.examples import ExampleFactory, _create_field_meta
+
+def _strip_unset_union(annotation: Any) -> Any:
+    if get_origin(annotation) not in {Union, UnionType}:
+        return annotation
+    args = get_args(annotation)
+    if msgspec.UnsetType not in args:
+        return annotation
+    remaining = tuple(arg for arg in args if arg is not msgspec.UnsetType)
+    if not remaining:
+        return annotation
+    if len(remaining) == 1:
+        return remaining[0]
+    return functools.reduce(operator.or_, remaining)
+
+
+def native_example_value(field: FieldDefinition, *, app: Litestar | None = None) -> Any:
+    """Generate one isolated example without importing private Litestar example modules or pydantic."""
+    try:
+        from faker import Faker
+    except ImportError as exc:
+        package = "faker"
+        raise MissingDependencyException(package, extra="faker") from exc
+    try:
+        from polyfactory.exceptions import MissingDependencyException as PolyfactoryMissingDependencyException
+        from polyfactory.factories.base import BaseFactory
+        from polyfactory.factories.dataclass_factory import DataclassFactory
+        from polyfactory.field_meta import FieldMeta, Null
+    except ImportError as exc:
+        package = "polyfactory"
+        raise MissingDependencyException(package, extra="polyfactory") from exc
+
+    with contextlib.suppress(ImportError, PolyfactoryMissingDependencyException):
+        importlib.import_module("polyfactory.factories.attrs_factory")
 
     faker = Faker()
     faker.seed_instance()
 
-    class IsolatedExampleFactory(ExampleFactory):
+    class IsolatedExampleFactory(DataclassFactory[Example]):
         __slots__ = ()
+        __model__ = Example
+        __check_model__ = False
         __random_seed__: ClassVar[Any] = None
         __random__ = Random()
         __faker__ = faker
@@ -241,7 +318,17 @@ def native_example_value(field: FieldDefinition) -> Any:
                 },
             )
 
-    return IsolatedExampleFactory.get_field_value(_create_field_meta(field))
+    default = (
+        Null
+        if (
+            field.default is Empty
+            or field.default is msgspec.UNSET
+            or (app is not None and is_undefined_default(field.default, app))
+        )
+        else field.default
+    )
+    field_meta = FieldMeta.from_type(annotation=_strip_unset_union(field.annotation), default=default, name=field.name)
+    return IsolatedExampleFactory.get_field_value(field_meta)
 
 
 def websocket_signature(handler: Any) -> tuple[FieldDefinition | None, FieldDefinition | None, str, str] | None:
@@ -295,13 +382,18 @@ def channels_plugin_topics(plugin: ChannelsPlugin, *, at_init: bool = False) -> 
     )
 
 
+def iter_channels_plugins(app: Litestar) -> tuple[ChannelsPlugin, ...]:
+    """Return registered ChannelsPlugin instances in deterministic registration order."""
+    return tuple(plugin for plugin in app.plugins.init if isinstance(plugin, ChannelsPlugin))
+
+
 def generated_channels_plugin(handler: Any, app: Litestar) -> ChannelsPlugin | None:
     """Return the application ``ChannelsPlugin`` that generated a WebSocket handler, if any.
 
     Native Channels callbacks are recognized by owner and generated function identity.
     """
     callback = handler.fn
-    plugins = [plugin for plugin in app.plugins if isinstance(plugin, ChannelsPlugin)]
+    plugins = iter_channels_plugins(app)
     owner = getattr(callback, "__self__", None)
     if owner in plugins and getattr(callback, "__func__", None) is ChannelsPlugin._ws_handler_func:
         return cast("ChannelsPlugin", owner)

@@ -232,3 +232,37 @@ def test_same_named_message_is_shared_or_rejected_across_operations(send_payload
     assert {operation["messages"][0]["$ref"] for operation in document["operations"].values()} == {
         "#/channels/~1values/messages/Value"
     }
+
+
+def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
+    from decimal import Decimal
+    from uuid import UUID
+
+    from litestar import Litestar
+
+    from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin
+    from litestar_asyncapi.spec import Components, Schema
+
+    class CustomToken:
+        def __init__(self, value: str) -> None:
+            self.value = value
+
+    config = AsyncAPIConfig(
+        components=Components(
+            schemas={
+                "Literal": Schema(
+                    example={"token": CustomToken("x"), "amount": Decimal("2.50"), "id": UUID(int=2), "nil": None}
+                )
+            }
+        )
+    )
+    app = Litestar([], openapi_config=None, type_encoders={CustomToken: lambda value: {"custom": value.value}})
+    generated = AsyncAPIGenerator(app=app, config=config).build_schema()
+    from_plugin = AsyncAPIPlugin(config).get_asyncapi_schema(app)
+    assert generated == from_plugin
+    assert generated["components"]["schemas"]["Literal"]["example"] == {
+        "token": {"custom": "x"},
+        "amount": "2.50",
+        "id": "00000000-0000-0000-0000-000000000002",
+        "nil": None,
+    }

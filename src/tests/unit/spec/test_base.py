@@ -1,10 +1,7 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import Any
 
 from litestar_asyncapi.spec.base import BaseSchemaObject
-
-if TYPE_CHECKING:
-    from typing import Any
 
 
 @dataclass(slots=True)
@@ -53,3 +50,33 @@ def test_to_schema_serializes_nested_objects() -> None:
     schema = dummy.to_schema()
     assert schema["nested"]["snakeCase"] == 2
     assert schema["nested"]["$ref"] == "#/components/schemas/Bar"
+
+
+def test_normalize_value_shallow_dataclass_and_unset_omission() -> None:
+    from litestar_asyncapi.spec import Schema
+    from litestar_asyncapi.spec.base import UNSET, _normalize_value
+
+    @dataclass
+    class Wrapper:
+        nested: Schema
+        omitted: Any = UNSET
+        explicit_null: Any = None
+
+    assert _normalize_value(UNSET) is UNSET
+
+    @dataclass(slots=True)
+    class Carrier(BaseSchemaObject):
+        wrapper: Wrapper
+        mapping: dict[str, Any]
+        sequence: list[Any]
+
+    carrier = Carrier(
+        wrapper=Wrapper(nested=Schema(default=None), omitted=UNSET, explicit_null=None),
+        mapping={"keep": None, "drop": UNSET, "nested": {"keep": 1, "drop": UNSET}},
+        sequence=[None, UNSET, "ok"],
+    )
+    assert carrier.to_schema() == {
+        "wrapper": {"nested": {"default": None}, "explicit_null": None},
+        "mapping": {"keep": None, "nested": {"keep": 1}},
+        "sequence": [None, "ok"],
+    }

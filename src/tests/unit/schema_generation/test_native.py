@@ -470,9 +470,9 @@ def test_explicit_schema_extra_null_preserves_presence(keyword: str) -> None:
 
 
 def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None:
-    from typing import Any, Literal
+    from typing import Literal
 
-    from litestar import Litestar, websocket, websocket_listener
+    from litestar import Litestar, WebSocket, websocket, websocket_listener
 
     from litestar_asyncapi import AsyncAPIConfig, asyncapi_message, asyncapi_operation
     from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
@@ -484,7 +484,7 @@ def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None
     @asyncapi_operation(action="receive")
     @asyncapi_message(action="receive", payload=Literal[1] | None)
     @websocket("/decorated")
-    async def decorated(socket: Any) -> None:
+    async def decorated(socket: WebSocket) -> None:
         return None
 
     app = Litestar([listener, decorated])
@@ -498,6 +498,7 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
     from dataclasses import make_dataclass
 
     from litestar import Litestar, post, websocket_listener
+    from litestar.params import JSONBody
     from pydantic import BaseModel
 
     from litestar_asyncapi import AsyncAPIPlugin
@@ -516,7 +517,7 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
     namespace = {"Order": order}
 
     @post("/orders", signature_namespace=namespace)
-    async def create(data: order) -> order:  # type: ignore[valid-type]
+    async def create(data: JSONBody[order]) -> order:  # type: ignore[valid-type]
         return data
 
     @websocket_listener("/orders", signature_namespace=namespace)
@@ -529,3 +530,47 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
 
     assert set(plugin.get_asyncapi_schema(app)["components"]["schemas"]) == set(openapi_components)
     assert len(openapi_components) == 6
+
+
+def test_native_projection_aligns_in_and_not_and_evaluates_exclude_once() -> None:
+    from dataclasses import dataclass
+
+    from litestar.enums import ParamType
+    from litestar.openapi.spec import Parameter, Schema
+
+    from litestar_asyncapi._compat import normalize_native_schema
+
+    calls = 0
+
+    @dataclass
+    class CountingSchema(Schema):
+        internal: str = "secret"
+
+        @property
+        def _exclude_fields(self):
+            nonlocal calls
+            calls += 1
+            return {"internal"}
+
+    param = Parameter(name="q", param_in=ParamType.QUERY)
+    assert normalize_native_schema(param)["in"] == "query"
+    assert normalize_native_schema(Schema(schema_not=Schema())) == {"not": {}}
+    assert normalize_native_schema(CountingSchema(type="string")) == {"type": "string"}
+    assert calls == 1
+
+
+def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
+    import inspect
+
+    from litestar import Litestar
+    from litestar.channels import ChannelsPlugin
+    from litestar.channels.backends.memory import MemoryChannelsBackend
+
+    from litestar_asyncapi._compat import iter_channels_plugins
+    from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
+
+    assert "schema_registry" not in inspect.getsource(schema_module)
+    first = ChannelsPlugin(MemoryChannelsBackend(), channels=["first"])
+    second = ChannelsPlugin(MemoryChannelsBackend(), channels=["second"])
+    app = Litestar([], plugins=[first, second])
+    assert iter_channels_plugins(app) == (first, second)

@@ -11,6 +11,7 @@ from litestar_asyncapi._compat import (
     generated_channels_mode,
     generated_channels_plugin,
     generated_channels_topic,
+    iter_channels_plugins,
 )
 from litestar_asyncapi.asyncapi.datastructures import (
     DiscoveredChannel,
@@ -134,13 +135,16 @@ def _configured_topics(app: "Litestar") -> list[tuple[ChannelsPlugin, ChannelsPl
     """
     from litestar_asyncapi.plugins.core import AsyncAPIPlugin
 
-    owner = next((plugin for plugin in app.plugins if isinstance(plugin, AsyncAPIPlugin)), None)
+    owner: AsyncAPIPlugin | None
+    try:
+        owner = app.plugins.get(AsyncAPIPlugin)
+    except KeyError:
+        owner = next((plugin for plugin in app.plugins.init if isinstance(plugin, AsyncAPIPlugin)), None)
     snapshots = owner._channels_topics if owner is not None else ()
     configured = []
-    for plugin in app.plugins:
-        if isinstance(plugin, ChannelsPlugin):
-            snapshot = next((item for source, item in snapshots if source is plugin), None)
-            configured.append((plugin, snapshot or channels_plugin_topics(plugin)))
+    for plugin in iter_channels_plugins(app):
+        snapshot = next((item for source, item in snapshots if source is plugin), None)
+        configured.append((plugin, snapshot or channels_plugin_topics(plugin)))
     return configured
 
 
