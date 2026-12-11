@@ -1,4 +1,4 @@
-exclude: ^src/litestar_asyncapi/assets/ui/
+exclude: ^(src/litestar_asyncapi/assets/ui/|\.agents/)
 
 default_language_version:
   python: "3"

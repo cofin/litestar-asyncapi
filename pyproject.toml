@@ -7,7 +7,6 @@ authors = [{ name = "Cody Fincher", email = "cody@litestar.dev" }]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Web Environment",
-  "License :: OSI Approved :: MIT License",
   "Natural Language :: English",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3.11",
@@ -21,11 +20,12 @@ classifiers = [
   "Intended Audience :: Developers",
 ]
 dependencies = [
-  "litestar>=2.24.0"
+  "litestar>=2.25.0",
 ]
 description = "AsyncAPI plugin for Litestar"
 keywords = ["litestar", "asyncapi", "async", "api", "documentation"]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 name = "litestar-asyncapi"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,10 +33,10 @@ version = "0.3.0"
 
 [project.urls]
 Changelog = "https://github.com/cofin/litestar-asyncapi/releases/"
-Discord = "https://discord.gg/litestar-919193495116337154"
+Discord = "https://discord.gg/litestar"
 Documentation = "https://cofin.github.io/litestar-asyncapi/"
 Homepage = "https://github.com/cofin/litestar-asyncapi"
-Issue = "https://github.com/cofin/litestar-asyncapi/issues/"
+Issues = "https://github.com/cofin/litestar-asyncapi/issues"
 Source = "https://github.com/cofin/litestar-asyncapi"
 
 ######################
@@ -52,9 +52,38 @@ artifacts = ["src/litestar_asyncapi/assets/**"]
 
 [tool.hatch.build.targets.sdist]
 artifacts = ["src/litestar_asyncapi/assets/**"]
+exclude = [
+  "/.agents",
+  "/AGENTS.md",
+  "/.github",
+  "/docs",
+  "/site",
+  "/tools",
+  "/uv.lock",
+  "/zensical.toml",
+]
 
 [tool.hatch.metadata]
 allow-direct-references = true
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.uv.exclude-newer-package]
+advanced-alchemy = false
+litestar = false
+litestar-asyncapi = false
+litestar-email = false
+litestar-granian = false
+litestar-htmx = false
+litestar-mcp = false
+litestar-queues = false
+litestar-saq = false
+litestar-security = false
+litestar-vite = false
+polyfactory = false
+pytest-databases = false
+sqlspec = false
 
 #####################
 # Environment Setup #
@@ -75,10 +104,12 @@ docs = [
 lint = [
   "codespell",
   "mypy>=1.13.0",
-  "prek",
+  "packaging",
+  "prek>=0.4.11",
   "pyright>=1.1.386",
   "ruff>=0.7.1",
   "slotscheck>=0.16.5",
+  "zizmor>=1.33.0",
 ]
 tests = [
   "litestar[standard,attrs,pydantic,jwt]",
@@ -109,10 +140,11 @@ filterwarnings = [
   "ignore::DeprecationWarning:pkg_resources.*",
   "ignore::DeprecationWarning:xdist.*",
   "ignore::DeprecationWarning:importlib._bootstrap",
-  "ignore::DeprecationWarning",
-  "ignore::PendingDeprecationWarning",
 ]
+minversion = "8.0"
 testpaths = ["src/tests"]
+tmp_path_retention_count = 3
+tmp_path_retention_policy = "failed"
 
 [tool.coverage.report]
 exclude_lines = [
@@ -179,6 +211,11 @@ replace = 'version = "{new_version}"'
 search = 'version = "{current_version}"'
 
 [[tool.bumpversion.files]]
+filename = "src/litestar_asyncapi/__metadata__.py"
+replace = '__version__ = "{new_version}"'
+search = '__version__ = "{current_version}"'
+
+[[tool.bumpversion.files]]
 filename = "uv.lock"
 replace = """
 name = "litestar-asyncapi"
@@ -191,7 +228,7 @@ version = "{current_version}"
 
 # Ruff configuration
 [tool.ruff]
-extend-exclude = ["site"]
+extend-exclude = [".agents", "build", "dist", "node_modules", "site"]
 line-length = 120
 src = ["src"]
 target-version = "py311"
@@ -293,9 +330,12 @@ ban-relative-imports = "all"
 
 # Pyright configuration
 [tool.pyright]
+disableBytesTypePromotions = true
 include = ["src/litestar_asyncapi"]
 pythonVersion = "3.11"
 typeCheckingMode = "standard"
+venv = ".venv"
+venvPath = "."
 
 # Mypy configuration
 [tool.mypy]
@@ -306,7 +346,6 @@ disallow_untyped_decorators = true
 disallow_untyped_defs = true
 files = ["src/litestar_asyncapi"]
 implicit_reexport = false
-plugins = ["pydantic.mypy"]
 show_error_codes = true
 strict = true
 warn_redundant_casts = true
@@ -315,20 +354,15 @@ warn_unreachable = true
 warn_unused_configs = true
 warn_unused_ignores = true
 
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
-warn_required_dynamic_aliases = true
-
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["pygments.*", "faker.*"]
+module = ["faker.*"]
 
 [tool.slotscheck]
 require-subclass = true
 strict-imports = false
 # The UI adapter inherits Litestar's native, unslotted renderer base.
-exclude-classes = "litestar_asyncapi\\.spec\\.bindings\\..*:.*Binding|litestar_asyncapi\\.plugins\\.renderers:AsyncAPIUIRenderPlugin"
+exclude-classes = "litestar_asyncapi\\.plugins\\.renderers:AsyncAPIUIRenderPlugin"
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]
