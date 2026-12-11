@@ -31,7 +31,11 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = tuple(path for path in sorted((ROOT / "docs/examples").rglob("*.py")) if path.name != "__init__.py")
 
 _BLOCK_RE = re.compile(r"(?ms)^# /// script\s*\n(?P<body>(?:^#(?: .*|)\n)+?)^# ///\s*$")
-_UNSUPPORTED_MINORS = tuple(Version(f"3.{minor}") for minor in range(11))
+_UNSUPPORTED_MINORS = (
+    Version("2.7"),
+    *(Version(f"3.{minor}") for minor in range(11)),
+    *(Version(f"3.{minor}.999") for minor in range(11)),
+)
 _SUPPORTED_MINORS = tuple(Version(f"3.{minor}") for minor in range(11, 20))
 
 

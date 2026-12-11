@@ -37,7 +37,7 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           python3 -c '
-          import os, pathlib, zipfile
+          import os, pathlib, re, zipfile
           from email.parser import Parser
 
           wheels = sorted(pathlib.Path("dist").glob("*.whl"))
@@ -48,7 +48,14 @@ jobs:
               metadata = Parser().parsestr(zf.read(meta_names[0]).decode("utf-8"))
           wheel_version = metadata["Version"]
           ref_name = os.environ["GITHUB_REF_NAME"]
-          assert f"v{wheel_version}" == ref_name, f"Tag {ref_name!r} does not match wheel version {wheel_version!r}"
+          assert ref_name.startswith("v"), f"Tag {ref_name!r} must start with v"
+          pre_map = {"alpha": "a", "beta": "b", "rc": "rc"}
+          normalized_tag = re.sub(
+              r"-(alpha|beta|rc)\.(\d+)$",
+              lambda m: f"{pre_map[m.group(1)]}{m.group(2)}",
+              ref_name[1:],
+          )
+          assert wheel_version == normalized_tag, f"Tag {ref_name!r} does not match wheel version {wheel_version!r}"
           print(f"Verified wheel version {wheel_version} matches release tag {ref_name}")
           '
 
