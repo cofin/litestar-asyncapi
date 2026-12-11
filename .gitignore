@@ -57,7 +57,8 @@ docs/reference/cli.md
 Thumbs.db
 
 # Local Flow, Beads, Dolt, and agent harness state
-.agents/scratch/
+/.agents/
+/AGENTS.md
 .beads/
 .dolt/
 .codex/
