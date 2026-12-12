@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="388" viewBox="0 0 1200 291" fill="none" role="img" aria-label="Litestar AsyncAPI">
+  <title>Litestar AsyncAPI</title>
+  <g transform="translate(230 36.5) scale(0.85)">
+    <polygon points="128,28 214,78 214,178 128,228 42,178 42,78" fill="none" stroke="#EDB641" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M84 108H172M172 108L146 82M172 108L146 134" fill="none" stroke="#EDB641" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M172 148H84M84 148L110 122M84 148L110 174" fill="none" stroke="#EDB641" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <line x1="510" y1="40" x2="510" y2="251" stroke="#EDB641" stroke-width="3" stroke-linecap="round"/>
+  <text x="546" y="152" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="4">LITESTAR</text>
+  <text x="549" y="214" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="40" font-weight="500" letter-spacing="10">ASYNCAPI</text>
+</svg>

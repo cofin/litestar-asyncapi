@@ -57,10 +57,8 @@ exclude = [
   "/AGENTS.md",
   "/.github",
   "/docs",
-  "/site",
   "/tools",
   "/uv.lock",
-  "/zensical.toml",
 ]
 
 [tool.hatch.metadata]
@@ -97,9 +95,11 @@ dev = [
   { include-group = "lint" },
 ]
 docs = [
-  "mkdocstrings-python>=2.0.1",
-  "pymdown-extensions>=10.16",
-  "zensical>=0.0.71,<0.1",
+  "litestar[standard,jwt]",
+  "shibuya",
+  "sphinx>=7.1.2",
+  "sphinx-copybutton>=0.5.2",
+  "sphinx-design>=0.5.0",
 ]
 lint = [
   "codespell",
@@ -228,7 +228,7 @@ version = "{current_version}"
 
 # Ruff configuration
 [tool.ruff]
-extend-exclude = [".agents", "build", "dist", "node_modules", "site"]
+extend-exclude = [".agents", "build", "dist", "docs/_build", "node_modules"]
 line-length = 120
 src = ["src"]
 target-version = "py311"
@@ -295,6 +295,7 @@ ban-relative-imports = "all"
 "tools/frontend/tests/*.py" = ["INP001"]
 "tools/frontend/tests/distribution.py" = ["S101", "T201"]
 "src/litestar_asyncapi/_compat.py" = ["PLC0415", "SLF001", "S311"]
+"docs/conf.py" = ["A001", "INP001"]
 "docs/**/*.py" = ["A", "B", "D", "ERA", "S"]
 "src/litestar_asyncapi/spec/enums.py" = ["S105"]
 "src/litestar_asyncapi/config.py" = ["PLC0415"]
@@ -366,4 +367,4 @@ exclude-classes = "litestar_asyncapi\\.plugins\\.renderers:AsyncAPIUIRenderPlugi
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]
-skip = 'uv.lock,package-lock.json'
+skip = 'uv.lock,package-lock.json,docs/_build'

@@ -135,8 +135,5 @@ jobs:
       - name: Build and verify docs
         run: make docs DOCS_RUN="uv run --frozen --python 3.12"
 
-      - name: Check external docs links
-        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
-        with:
-          args: --root-dir ${{ github.workspace }}/site 'site/**/*.html'
-          jobSummary: false
+      - name: Check documentation links
+        run: make docs-linkcheck DOCS_RUN="uv run --frozen --python 3.12"

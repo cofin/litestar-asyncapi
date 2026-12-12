@@ -18,7 +18,7 @@ __all__ = (
 
 REQUIRED_MANIFEST_ENTRIES = ("tools/frontend/react.ts", "tools/frontend/scalar.ts")
 
-EXCLUDED_SDIST_PATHS = (".agents", "AGENTS.md", ".github", "docs", "site", "tools", "uv.lock", "zensical.toml")
+EXCLUDED_SDIST_PATHS = (".agents", "AGENTS.md", ".github", "docs", "tools", "uv.lock")
 
 
 def select_single_artifact(dist_dir: Path, pattern: str) -> Path:

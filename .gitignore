@@ -41,10 +41,9 @@ dist/
 *.egg-info/
 .eggs/
 
-# Documentation output and its Python 3.11+ build environment
-site/
+# Documentation output
+docs/_build/
 docs/_generated/
-docs/reference/cli.md
 
 # Editors and operating systems
 .idea/
