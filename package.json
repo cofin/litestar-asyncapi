@@ -13,19 +13,19 @@
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@asyncapi/parser": "3.6.3",
-    "@asyncapi/react-component": "3.2.1",
+    "@asyncapi/parser": "3.6.6",
+    "@asyncapi/react-component": "3.2.3",
     "@asyncapi/specs": "6.11.1",
-    "@playwright/test": "1.63.0",
-    "@scalar/api-reference": "1.69.2",
+    "@playwright/test": "1.65.2",
+    "@scalar/api-reference": "1.87.1",
     "ajv": "8.20.0",
     "asyncapi-ws-plugin": "0.1.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "typescript": "5.9.3",
-    "vite": "8.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
     "vite-plugin-node-polyfills": "0.28.0",
-    "vitest": "5.0.1"
+    "vitest": "5.1.2"
   },
   "type": "module",
   "overrides": {
