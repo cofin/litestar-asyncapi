@@ -59,6 +59,10 @@ REDIRECTS: dict[str, str] = {
 
 PRESERVED = re.compile(r"<(pre|textarea|script|style)\b.*?</\1>", re.DOTALL | re.IGNORECASE)
 INDENTATION = re.compile(r"\n\s+")
+GENERATED_ACTION_LINK = re.compile(
+    r'<a\b[^>]*\bhref="https://github\.com/[^"]*/(?:edit|raw)/[^"]*/docs/reference/cli\.md"[^>]*>.*?</a>',
+    re.DOTALL | re.IGNORECASE,
+)
 
 STUB = f"""<!DOCTYPE html>
 {REDIRECT_MARKER}
@@ -215,11 +219,24 @@ def compact_pages(site: Path) -> int:
     return saved
 
 
+def strip_generated_page_actions(site: Path) -> int:
+    """Remove broken GitHub edit/view action links on the generated CLI reference page."""
+    cli_page = site / "reference" / "cli" / "index.html"
+    if not cli_page.is_file():
+        return 0
+    original = cli_page.read_text(encoding="utf-8")
+    updated, count = GENERATED_ACTION_LINK.subn("", original)
+    if count:
+        cli_page.write_text(updated, encoding="utf-8")
+    return count
+
+
 def main() -> int:
     """Compact the built pages, write the redirect stubs and return a process exit code."""
     if not (SITE / "index.html").is_file():
         print(f"{SITE} has no built site; run the Zensical build first", file=sys.stderr)
         return 1
+    strip_generated_page_actions(SITE)
     saved = compact_pages(SITE)
     written = write_redirects(SITE)
     print(f"Compacted pages by {saved} bytes and wrote {len(written)} redirect stubs")

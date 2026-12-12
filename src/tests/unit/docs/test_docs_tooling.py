@@ -178,3 +178,24 @@ class Outer:
     with pytest.raises(SystemExit) as exc_info:
         scan_public_docstrings.main(["--help"])
     assert exc_info.value.code == 0
+
+
+def test_strip_generated_page_actions_removes_broken_cli_github_links(tmp_path: Path) -> None:
+    """Generated CLI page strips broken GitHub edit/raw links idempotently while leaving other links intact."""
+    cli_dir = tmp_path / "reference" / "cli"
+    cli_dir.mkdir(parents=True)
+    cli_page = cli_dir / "index.html"
+    cli_page.write_text(
+        "<article>"
+        '<a href="https://github.com/cofin/litestar-asyncapi/edit/main/docs/reference/cli.md" title="Edit"><svg></svg></a>'
+        '<a href="https://github.com/cofin/litestar-asyncapi/raw/main/docs/reference/cli.md" title="Raw"><svg></svg></a>'
+        '<a href="https://github.com/cofin/litestar-asyncapi">Repo</a>'
+        "</article>\n",
+        encoding="utf-8",
+    )
+
+    assert postbuild.strip_generated_page_actions(tmp_path) == 2
+    content = cli_page.read_text(encoding="utf-8")
+    assert "docs/reference/cli.md" not in content
+    assert '<a href="https://github.com/cofin/litestar-asyncapi">Repo</a>' in content
+    assert postbuild.strip_generated_page_actions(tmp_path) == 0
