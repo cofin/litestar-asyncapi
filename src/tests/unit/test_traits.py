@@ -50,3 +50,57 @@ def test_traits_are_emitted_and_referenced() -> None:
     assert msg.traits is not None
     assert isinstance(msg.traits[0], Reference)
     assert msg.traits[0].ref == "#/components/messageTraits/commonMsg"
+
+
+def test_empty_trait_lists_preserved_and_unknown_trait_lists_valid_names() -> None:
+    import pytest
+    from litestar.exceptions import ImproperlyConfiguredException
+
+    from litestar_asyncapi import ChannelDefinition, MessageDefinition, OperationDefinition
+
+    explicit_empty = AsyncAPIConfig(
+        channels=[
+            ChannelDefinition(
+                key="events",
+                address="events",
+                operations=[
+                    OperationDefinition(
+                        action="send", traits=[], messages=[MessageDefinition(name="item", payload=int, traits=[])]
+                    )
+                ],
+            )
+        ]
+    )
+    schema = AsyncAPIGenerator(Litestar([]), explicit_empty).build_schema()
+    assert schema["operations"]["events_send"]["traits"] == []
+    assert schema["channels"]["events"]["messages"]["item"]["traits"] == []
+
+    unknown_op = AsyncAPIConfig(
+        operation_traits={"validOp": OperationTrait(summary="ok")},
+        channels=[
+            ChannelDefinition(
+                key="events",
+                address="events",
+                operations=[
+                    OperationDefinition(action="send", traits=["missingOp"], messages=[MessageDefinition(payload=int)])
+                ],
+            )
+        ],
+    )
+    with pytest.raises(ImproperlyConfiguredException, match=r"Unknown operation trait 'missingOp'.*validOp"):
+        AsyncAPIGenerator(Litestar([]), unknown_op).build_schema()
+
+    unknown_msg = AsyncAPIConfig(
+        message_traits={"validMsg": MessageTrait(summary="ok")},
+        channels=[
+            ChannelDefinition(
+                key="events",
+                address="events",
+                operations=[
+                    OperationDefinition(action="send", messages=[MessageDefinition(payload=int, traits=["missingMsg"])])
+                ],
+            )
+        ],
+    )
+    with pytest.raises(ImproperlyConfiguredException, match=r"Unknown message trait 'missingMsg'.*validMsg"):
+        AsyncAPIGenerator(Litestar([]), unknown_msg).build_schema()

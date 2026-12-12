@@ -13,6 +13,7 @@ from litestar.response import Response
 from litestar.router import Router
 from litestar.static_files import create_static_files_router
 from litestar.status_codes import HTTP_404_NOT_FOUND
+from litestar.utils.path import normalize_path
 
 from litestar_asyncapi._compat import ChannelsPluginTopics, channels_plugin_topics
 from litestar_asyncapi.asyncapi.serialization import normalize_json_document
@@ -162,8 +163,6 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
         for plugin in plugins:
             name = renderer_name(plugin)
             key = name.removeprefix("asyncapi:")
-            if key == "AsyncAPIUIRenderPlugin":
-                key = "ui"
             names[key] = name
         router.register(create_static_files_router("/assets", directories=[asset_directory()], name=names["assets"]))
 
@@ -194,7 +193,7 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
         for render_plugin in plugins:
             router.register(create_handler(render_plugin))
 
-        root_configured = any(p.has_path("/") for p in plugins)
+        root_configured = any(normalize_path(path) == "/" for plugin in plugins for path in plugin.paths)
         if not root_configured:
             router.register(get("/", media_type=MediaType.HTML, sync_to_thread=False)(_handle_docs_root_not_found))
         router.register(

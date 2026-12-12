@@ -42,6 +42,28 @@ def _validate_create_examples(value: object) -> None:
         raise TypeError(message)
 
 
+def _validate_renderer(renderer: object) -> None:
+    if renderer not in {"asyncapi", "scalar"}:
+        message = f"Unsupported renderer {renderer!r}. Expected 'asyncapi' or 'scalar'."
+        raise ValueError(message)
+
+
+def _coerce_spec_mapping(entries: Mapping[str, Any], model_cls: type[Any]) -> dict[str, Any]:
+    resolved: dict[str, Any] = {}
+    for name, value in entries.items():
+        if isinstance(value, (model_cls, Reference)):
+            resolved[name] = value
+        elif isinstance(value, Mapping) and "$ref" in value:
+            ref = value["$ref"]
+            if set(value) != {"$ref"} or not isinstance(ref, str):
+                message = f"Invalid reference mapping for {name!r}: expected only '$ref' with a string target"
+                raise ValueError(message)
+            resolved[name] = Reference(ref=ref)
+        else:
+            resolved[name] = model_cls(**value)
+    return resolved
+
+
 @dataclass(slots=True)
 class DocsConfig:
     """Documentation routes and optional interactive UI settings."""
@@ -71,6 +93,7 @@ class DocsConfig:
         from litestar_asyncapi.docs import renderer_name
         from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin, JsonRenderPlugin, YamlRenderPlugin
 
+        _validate_renderer(self.renderer)
         if normalize_path(self.path) == "/":
             message = (
                 f"Documentation path {self.path!r} must not be the application root; "
@@ -101,13 +124,19 @@ class DocsConfig:
         names: set[str] = set()
         for plugin in plugins:
             name = renderer_name(plugin)
+            if name == "asyncapi:assets":
+                message = "Documentation renderer name 'asyncapi:assets' is reserved for static documentation assets"
+                raise ValueError(message)
             if name in names:
                 message = f"Duplicate documentation renderer name: {name}"
                 raise ValueError(message)
             names.add(name)
             for path in plugin.paths:
                 normalized = normalize_path(path)
-                if normalized in paths or normalized == "/assets" or normalized.startswith("/assets/"):
+                if normalized == "/assets" or normalized.startswith("/assets/"):
+                    message = f"Documentation route path {normalized!r} is reserved for static documentation assets"
+                    raise ValueError(message)
+                if normalized in paths:
                     message = f"Duplicate documentation route path: {normalized}"
                     raise ValueError(message)
                 paths.add(normalized)
@@ -213,6 +242,9 @@ class AsyncAPIConfig:
         if self.spec_version not in {"3.0.0", "3.1.0"}:
             message = f"Unsupported spec_version {self.spec_version!r}. Expected '3.0.0' or '3.1.0'."
             raise ValueError(message)
+        if self.inherit_openapi_servers and not self.inherit_openapi:
+            message = "inherit_openapi_servers=True requires inherit_openapi=True"
+            raise ValueError(message)
 
     def to_servers(self) -> dict[str, Server | Reference]:
         """Return a mapping of server definitions.
@@ -220,13 +252,7 @@ class AsyncAPIConfig:
         Returns:
             A mapping of server name to [Server][litestar_asyncapi.spec.Server].
         """
-        servers: dict[str, Server | Reference] = {}
-        for name, value in self.servers.items():
-            if isinstance(value, (Server, Reference)):
-                servers[name] = value
-            else:
-                servers[name] = Server(**value)
-        return servers
+        return cast("dict[str, Server | Reference]", _coerce_spec_mapping(self.servers, Server))
 
     def to_operation_traits(self) -> dict[str, OperationTrait | Reference]:
         """Return a mapping of operation trait definitions.
@@ -234,13 +260,9 @@ class AsyncAPIConfig:
         Returns:
             A mapping of trait name to [OperationTrait][litestar_asyncapi.spec.OperationTrait].
         """
-        traits: dict[str, OperationTrait | Reference] = {}
-        for name, value in self.operation_traits.items():
-            if isinstance(value, (OperationTrait, Reference)):
-                traits[name] = value
-            else:
-                traits[name] = OperationTrait(**value)
-        return traits
+        return cast(
+            "dict[str, OperationTrait | Reference]", _coerce_spec_mapping(self.operation_traits, OperationTrait)
+        )
 
     def to_message_traits(self) -> dict[str, MessageTrait | Reference]:
         """Return a mapping of message trait definitions.
@@ -248,10 +270,4 @@ class AsyncAPIConfig:
         Returns:
             A mapping of trait name to [MessageTrait][litestar_asyncapi.spec.MessageTrait].
         """
-        traits: dict[str, MessageTrait | Reference] = {}
-        for name, value in self.message_traits.items():
-            if isinstance(value, (MessageTrait, Reference)):
-                traits[name] = value
-            else:
-                traits[name] = MessageTrait(**value)
-        return traits
+        return cast("dict[str, MessageTrait | Reference]", _coerce_spec_mapping(self.message_traits, MessageTrait))

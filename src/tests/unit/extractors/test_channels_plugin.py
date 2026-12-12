@@ -4,7 +4,6 @@ from urllib.parse import unquote
 import pytest
 
 from litestar_asyncapi.asyncapi.extractors import extract_channels_plugin_channels
-from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 
 
 @pytest.mark.parametrize(("root", "topic"), [("ws", "news"), ("/", "/news"), ("/ws/", "news/")])
@@ -47,7 +46,6 @@ def test_configured_topics_without_routes_become_topic_channels() -> None:
         "address": "news",
         "description": "ChannelsPlugin broker topic",
         "messages": {"news_send": {"payload": {}}},
-        "bindings": {},
         "x-litestar-source": "channels",
     }
     assert set(document["operations"]) == {"news_send", "alerts_send"}
@@ -149,9 +147,8 @@ def test_channels_plugin_extractor_returns_empty_without_plugin() -> None:
     from litestar import Litestar
 
     app = Litestar(route_handlers=[], plugins=[])
-    gen = AsyncAPISchemaGenerator()
 
-    assert extract_channels_plugin_channels(app, schema_generator=gen) == []
+    assert extract_channels_plugin_channels(app) == []
 
 
 def test_channels_plugin_extracts_actual_send_only_routes() -> None:
@@ -161,9 +158,8 @@ def test_channels_plugin_extracts_actual_send_only_routes() -> None:
 
     plugin = ChannelsPlugin(MemoryChannelsBackend(), channels=["news"], create_ws_route_handlers=True)
     app = Litestar(route_handlers=[], plugins=[plugin])
-    gen = AsyncAPISchemaGenerator()
 
-    channels = extract_channels_plugin_channels(app, schema_generator=gen)
+    channels = extract_channels_plugin_channels(app)
     assert [channel.key for channel in channels] == ["/news"]
     assert [operation.action.value for operation in channels[0].operations] == ["send"]
 
@@ -180,9 +176,8 @@ def test_internal_arbitrary_channels_do_not_create_socket_contracts() -> None:
         ws_handler_base_path="/ws/",
     )
     app = Litestar(route_handlers=[], plugins=[plugin])
-    gen = AsyncAPISchemaGenerator()
 
-    channels = extract_channels_plugin_channels(app, schema_generator=gen)
+    channels = extract_channels_plugin_channels(app)
     assert channels == []
 
 
@@ -295,3 +290,41 @@ def test_arbitrary_channels_declare_payload_topics_and_keep_their_route_untyped(
     assert document["channels"]["prices"]["messages"]["prices_send"]["payload"] == {
         "$ref": "#/components/schemas/Headline"
     }
+
+
+def test_channel_payloads_use_scalar_content_types_and_omit_empty_bindings() -> None:
+    from litestar import Litestar
+    from litestar.channels.backends.memory import MemoryChannelsBackend
+    from litestar.channels.plugin import ChannelsPlugin
+
+    from litestar_asyncapi import AsyncAPIConfig
+    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+
+    routes = ChannelsPlugin(
+        MemoryChannelsBackend(), channels=["chat", "bin"], create_ws_route_handlers=True, ws_handler_base_path="/ws/"
+    )
+    topics = ChannelsPlugin(MemoryChannelsBackend(), channels=["topic_str", "topic_bytes"])
+    config = AsyncAPIConfig(channel_payloads={"chat": str, "bin": bytes, "topic_str": str, "topic_bytes": bytes})
+    document = AsyncAPIGenerator(Litestar([], plugins=[routes, topics]), config).build_schema()
+
+    assert document["channels"]["/ws/chat"]["messages"]["ws_chat_send"]["contentType"] == "text/plain"
+    assert document["channels"]["/ws/bin"]["messages"]["ws_bin_send"]["contentType"] == "application/octet-stream"
+    assert document["channels"]["topic_str"]["messages"]["topic_str_send"]["contentType"] == "text/plain"
+    assert (
+        document["channels"]["topic_bytes"]["messages"]["topic_bytes_send"]["contentType"] == "application/octet-stream"
+    )
+    assert all("bindings" not in channel for channel in document["channels"].values())
+
+
+def test_hidden_channels_plugin_routes_stay_routed_without_reappearing_as_topics() -> None:
+    from litestar import Litestar
+    from litestar.channels.backends.memory import MemoryChannelsBackend
+    from litestar.channels.plugin import ChannelsPlugin
+
+    from litestar_asyncapi import AsyncAPIConfig
+    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+
+    plugin = ChannelsPlugin(MemoryChannelsBackend(), channels=["news"], create_ws_route_handlers=True)
+    app = Litestar([], plugins=[plugin], include_in_schema=False)
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    assert document["channels"] == {}

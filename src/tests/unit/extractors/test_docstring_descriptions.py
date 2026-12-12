@@ -6,7 +6,6 @@ from litestar.handlers.websocket_handlers.stream import websocket_stream
 
 from litestar_asyncapi import AsyncAPIConfig, asyncapi_operation
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.spec import OperationAction
 
 if TYPE_CHECKING:
@@ -31,7 +30,7 @@ def test_docstrings_applied_to_listener_operations() -> None:
 
     app = Litestar(route_handlers=[handler])
     config = AsyncAPIConfig(use_handler_docstrings=True)
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator(), config=config)
+    channels = extract_websocket_channels(app, config=config)
 
     for operation in channels[0].operations:
         assert operation.description is not None
@@ -56,7 +55,7 @@ def test_docstrings_applied_to_stream_operations() -> None:
 
     app = Litestar(route_handlers=[stream])
     config = AsyncAPIConfig(use_handler_docstrings=True)
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator(), config=config)
+    channels = extract_websocket_channels(app, config=config)
 
     description = channels[0].operations[0].description
     assert description is not None
@@ -81,7 +80,7 @@ def test_docstring_does_not_override_decorators() -> None:
 
     app = Litestar(route_handlers=[handler])
     config = AsyncAPIConfig(use_handler_docstrings=True)
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator(), config=config)
+    channels = extract_websocket_channels(app, config=config)
     by_action = {op.action: op for op in channels[0].operations}
 
     assert by_action[OperationAction.RECEIVE].description == "Decorator Description"
@@ -89,3 +88,29 @@ def test_docstring_does_not_override_decorators() -> None:
     assert send_description is not None
     assert "Handler documentation." in send_description
     assert "Raises:" in send_description
+
+
+def test_websocket_listener_class_docstring_fallback_and_missing_doc_isolation() -> None:
+    from litestar.handlers import WebsocketListener
+
+    class SilentListener(WebsocketListener):
+        path = "/silent"
+
+        async def on_receive(self, data: str) -> None:
+            return None
+
+    class DescribedListener(WebsocketListener):
+        """Described at class level."""
+
+        path = "/described"
+
+        async def on_receive(self, data: str) -> None:
+            return None
+
+    app = Litestar(route_handlers=[SilentListener, DescribedListener])
+    channels = {
+        channel.address: channel
+        for channel in extract_websocket_channels(app, config=AsyncAPIConfig(use_handler_docstrings=True))
+    }
+    assert channels["/silent"].operations[0].description is None
+    assert channels["/described"].operations[0].description == "Described at class level."

@@ -266,3 +266,135 @@ def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
         "id": "00000000-0000-0000-0000-000000000002",
         "nil": None,
     }
+
+
+def test_definition_key_distinguishes_enums_structs_models_attrs_and_patterns() -> None:
+    import re
+    from enum import Enum
+
+    import msgspec
+
+    from litestar_asyncapi.asyncapi.generator import _definition_key
+
+    class Color(Enum):
+        RED = 1
+        BLUE = 2
+
+    class ItemStruct(msgspec.Struct):
+        a: int
+        b: int | msgspec.UnsetType = msgspec.UNSET
+
+    assert _definition_key(Color.RED) != _definition_key(Color.BLUE)
+    assert _definition_key(Color.RED) != _definition_key(1)
+    assert _definition_key(ItemStruct(a=1)) != _definition_key(ItemStruct(a=2))
+    assert _definition_key(ItemStruct(a=1, b=msgspec.UNSET)) != _definition_key(ItemStruct(a=1, b=1))
+    assert _definition_key(re.compile("abc")) != _definition_key(re.compile("xyz", re.IGNORECASE))
+
+    attrs = pytest.importorskip("attrs")
+
+    @attrs.define
+    class AttrItem:
+        x: int
+
+    assert _definition_key(AttrItem(1)) != _definition_key(AttrItem(2))
+
+    pydantic = pytest.importorskip("pydantic")
+
+    class PyModel(pydantic.BaseModel):
+        x: int
+
+    assert _definition_key(PyModel(x=1)) != _definition_key(PyModel(x=2))
+
+
+def test_at_prefixed_named_message_does_not_collide_with_unnamed_message() -> None:
+    from litestar import Litestar
+
+    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
+
+    config = AsyncAPIConfig(
+        channels=[
+            ChannelDefinition(
+                key="ch",
+                address="ch",
+                operations=[
+                    OperationDefinition(
+                        action="send", operation_id="op_send", messages=[MessageDefinition(payload=str)]
+                    ),
+                    OperationDefinition(
+                        action="receive",
+                        operation_id="op_recv",
+                        messages=[MessageDefinition(name="@op_send", payload=int)],
+                    ),
+                ],
+            )
+        ]
+    )
+    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    assert {"op_send", "@op_send"} == set(document["channels"]["ch"]["messages"])
+
+
+def test_reply_resolves_case_fold_suffixed_message_name() -> None:
+    from litestar import Litestar
+
+    from litestar_asyncapi import (
+        AsyncAPIConfig,
+        ChannelDefinition,
+        MessageDefinition,
+        OperationDefinition,
+        ReplyDefinition,
+    )
+
+    config = AsyncAPIConfig(
+        channels=[
+            ChannelDefinition(
+                key="resp",
+                address="resp",
+                operations=[
+                    OperationDefinition(
+                        action="send", operation_id="emit_a", messages=[MessageDefinition(name="Ping", payload=str)]
+                    ),
+                    OperationDefinition(
+                        action="send", operation_id="emit_b", messages=[MessageDefinition(name="ping", payload=int)]
+                    ),
+                ],
+            ),
+            ChannelDefinition(
+                key="req",
+                address="req",
+                operations=[
+                    OperationDefinition(
+                        action="receive",
+                        operation_id="request",
+                        reply=ReplyDefinition("resp", messages=["ping"]),
+                        messages=[MessageDefinition(name="ask", payload=bool)],
+                    )
+                ],
+            ),
+        ]
+    )
+    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    assert {"Ping", "ping_2"} == set(document["channels"]["resp"]["messages"])
+    assert document["operations"]["request"]["reply"]["messages"] == [{"$ref": "#/channels/resp/messages/ping_2"}]
+
+
+def test_infer_content_type_checks_combinator_branches_and_multiformat() -> None:
+    from litestar_asyncapi.asyncapi.generator import _infer_content_type
+    from litestar_asyncapi.spec import MultiFormatSchema, Reference, Schema
+
+    assert _infer_content_type(None) is None
+    assert (
+        _infer_content_type(
+            MultiFormatSchema(schema_format="application/vnd.oai.openapi;version=3.1.0", schema={"type": "object"})
+        )
+        is None
+    )
+    assert _infer_content_type(Schema(one_of=[Reference(ref="#/components/schemas/Item"), Schema(type="null")])) == (
+        "application/json"
+    )
+    assert _infer_content_type({"anyOf": [{"type": "string"}, {"properties": {"x": {"type": "integer"}}}]}) == (
+        "application/json"
+    )
+    assert _infer_content_type({"allOf": [{"$ref": "#/components/schemas/Base"}, {"description": "ext"}]}) == (
+        "application/json"
+    )
+    assert _infer_content_type({"oneOf": [{"type": "string"}, {"type": "null"}]}) is None

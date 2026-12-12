@@ -103,7 +103,6 @@
           "x-websocket-mode": "text"
         }
       },
-      "bindings": {},
       "x-litestar-source": "channels"
     },
     "alerts": {
@@ -114,7 +113,6 @@
           "payload": {}
         }
       },
-      "bindings": {},
       "x-litestar-source": "channels"
     },
     "audit": {
@@ -141,7 +139,6 @@
           "contentType": "application/json"
         }
       },
-      "bindings": {},
       "x-litestar-source": "channels"
     }
   },

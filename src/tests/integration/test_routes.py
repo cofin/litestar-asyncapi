@@ -183,3 +183,35 @@ def test_split_404_fallback_without_root_renderer() -> None:
             ext_missing = client.get(suffix)
             assert ext_missing.status_code == 404
             assert "Error 404" not in ext_missing.text
+
+
+def test_empty_ui_path_and_concurrent_react_and_scalar_renderers() -> None:
+    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, AsyncAPIUIRenderPlugin
+
+    empty_path_docs = DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(path="")])
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=empty_path_docs))])) as client:
+        response = client.get("/asyncapi/")
+        assert response.status_code == 200
+        assert "assets/bootstrap.js" in response.text
+
+    dual_docs = DocsConfig(
+        render_plugins=[
+            AsyncAPIUIRenderPlugin(path="/", renderer="asyncapi"),
+            AsyncAPIUIRenderPlugin(path="/scalar", renderer="scalar"),
+        ]
+    )
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=dual_docs))])) as client:
+        react = client.get("/asyncapi/")
+        scalar = client.get("/asyncapi/scalar")
+        assert react.status_code == 200
+        assert scalar.status_code == 200
+        assert 'entry="react"' in react.text or '"entry": "react"' in react.text or "bootstrap.js" in react.text
+        assert "/asyncapi/scalar" in react.text
+        assert "/asyncapi/" in scalar.text
+
+    class ui(AsyncAPIRenderPlugin):  # noqa: N801
+        def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
+            return b"custom"
+
+    with pytest.raises(ValueError, match="Duplicate documentation renderer name: asyncapi:ui"):
+        DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(), ui(path="/custom", media_type="text/plain")])

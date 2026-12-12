@@ -18,7 +18,7 @@ from litestar._openapi.schema_generation.schema import SchemaCreator
 from litestar.channels.plugin import ChannelsPlugin
 from litestar.dto import AbstractDTO
 from litestar.exceptions import MissingDependencyException
-from litestar.handlers.websocket_handlers.listener import WebsocketListenerRouteHandler
+from litestar.handlers.websocket_handlers.listener import WebsocketListener, WebsocketListenerRouteHandler
 from litestar.handlers.websocket_handlers.stream import WebSocketStreamHandler
 from litestar.openapi.spec import Example, Reference, Schema
 from litestar.openapi.spec.base import BaseSchemaObject
@@ -67,9 +67,24 @@ class _SchemaCreator(SchemaCreator):
     def process_schema_result(self, field: FieldDefinition, schema: Schema) -> Schema | Reference:
         """Record explicit null defaults and keep zero-valued bounds that native truthiness checks drop."""
         if isinstance(field.kwarg_definition, KwargDefinition):
-            for name in ("min_items", "max_items", "min_length", "max_length"):
-                if getattr(field.kwarg_definition, name) == 0 and getattr(schema, name) is None:
-                    setattr(schema, name, 0)
+            for kwarg_name, schema_name in (
+                ("min_items", "min_items"),
+                ("max_items", "max_items"),
+                ("min_length", "min_length"),
+                ("max_length", "max_length"),
+                ("ge", "minimum"),
+                ("gt", "exclusive_minimum"),
+                ("le", "maximum"),
+                ("lt", "exclusive_maximum"),
+            ):
+                bound = getattr(field.kwarg_definition, kwarg_name, None)
+                if (
+                    isinstance(bound, (int, float))
+                    and not isinstance(bound, bool)
+                    and bound == 0
+                    and getattr(schema, schema_name) is None
+                ):
+                    setattr(schema, schema_name, 0)
         if field.default is None:
             self.null_fields.setdefault(id(schema), set()).add("default")
             if field.is_const:
@@ -140,6 +155,8 @@ class _SchemaCreator(SchemaCreator):
             and issubclass(annotation, msgspec.Struct)
             and annotation.__struct_config__.array_like
         ):
+            if isinstance(result, Reference):
+                return result
             schema = self.schema_registry.get_schema_for_field_definition(field_definition)
             if schema.properties is not None:
                 info = cast("msgspec.inspect.StructType", msgspec.inspect.type_info(annotation))
@@ -228,9 +245,12 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
 
     A single-member ``Optional`` payload reads the examples declared on its non-null member.
     """
-    native = creator.for_field_definition(field)
+    native: Schema | Reference = creator.for_field_definition(field)
     if isinstance(native, Reference):
-        native = creator.schema_registry.get_schema_for_field_definition(field)
+        native = creator.schema_registry.from_reference(native).schema
+    while native.examples is None and native.example is None and native.all_of and len(native.all_of) == 1:
+        inner = native.all_of[0]
+        native = creator.schema_registry.from_reference(inner).schema if isinstance(inner, Reference) else inner
     if native.examples is not None:
         return list(native.examples)
     if native.example is not None:
@@ -238,10 +258,21 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
     members = [inner for inner in field.inner_types if not inner.is_none_type] if field.is_optional else []
     if len(members) == 1:
         return declared_schema_examples(members[0], creator)
-    model_config = getattr(field.type_, "model_config", {})
+    target = field.annotation
+    while True:
+        if hasattr(target, "__supertype__"):
+            target = target.__supertype__
+        elif hasattr(target, "__value__"):
+            target = target.__value__
+        else:
+            break
+    model_config = getattr(target, "model_config", None) or getattr(field.type_, "model_config", {})
     extra = model_config.get("json_schema_extra") if isinstance(model_config, dict) else None
-    if isinstance(extra, dict) and "examples" in extra:
-        return list(extra["examples"])
+    if isinstance(extra, dict):
+        if "examples" in extra:
+            return list(extra["examples"])
+        if "example" in extra:
+            return [extra["example"]]
     return None
 
 
@@ -349,8 +380,11 @@ def websocket_handler_callback(handler: Any) -> Any:
 
 
 def websocket_handler_name(handler: Any) -> str:
-    """Return the user callback ``__name__`` behind native listener and stream wrappers."""
-    return str(getattr(websocket_handler_callback(handler), "__name__", handler.handler_name))
+    """Return the user callback ``__name__`` or listener class name behind native handler wrappers."""
+    callback = websocket_handler_callback(handler)
+    if isinstance(owner := getattr(callback, "__self__", None), WebsocketListener):
+        return type(owner).__name__
+    return str(getattr(callback, "__name__", handler.handler_name))
 
 
 @dataclass(slots=True, frozen=True)

@@ -28,7 +28,6 @@ def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() ->
 
     from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
     from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator, _discover_channels
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
     from litestar_asyncapi.spec import CorrelationId, OperationAction, Reference, Reply, SecurityScheme, Server, Tag
 
     @websocket_listener("/same")
@@ -65,7 +64,7 @@ def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() ->
         ],
     )
     app = Litestar([handler])
-    channels = _discover_channels(app, config, AsyncAPISchemaGenerator(app))
+    channels = _discover_channels(app, config)
     assert [(channel.key, channel.address) for channel in channels] == [("/same", "different"), ("other", "/same")]
     assert channels[0].operations[0].messages[0].payload is int
     assert channels[0].source is DiscoverySource.CONFIG
@@ -97,7 +96,6 @@ def test_layered_native_handler_options_supply_typed_definitions() -> None:
 
     from litestar_asyncapi import MessageDefinition, OperationDefinition, asyncapi_operation
     from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
     from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
     from litestar_asyncapi.spec import OperationAction
 
@@ -118,7 +116,7 @@ def test_layered_native_handler_options_supply_typed_definitions() -> None:
         }
     )
     app = Litestar([Router("/parent", route_handlers=[inherited, local], opt={ASYNCAPI_OPT_KEY: metadata})])
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator(app))
+    channels = extract_websocket_channels(app)
     by_path = {channel.address: channel for channel in channels}
     assert by_path["/parent/inherited"].operations[0].summary == "router"
     assert by_path["/parent/inherited"].operations[0].messages[0].payload is int
@@ -127,10 +125,22 @@ def test_layered_native_handler_options_supply_typed_definitions() -> None:
 
 
 def test_operation_definition_normalizes_action_text() -> None:
-    from litestar_asyncapi import OperationDefinition
+    from litestar.exceptions import ImproperlyConfiguredException
+
+    from litestar_asyncapi import MessageDefinition, OperationDefinition
     from litestar_asyncapi.spec import OperationAction
 
     assert OperationDefinition(action=" Send ").action is OperationAction.SEND
     assert OperationDefinition(action="RECEIVE").action is OperationAction.RECEIVE
     with pytest.raises(ValueError, match=r"Invalid action 'publish'\. Expected 'send' or 'receive'\."):
         OperationDefinition(action="publish")
+    with pytest.raises(ImproperlyConfiguredException, match="Ambiguous unnamed AsyncAPI message"):
+        OperationDefinition(action="send", messages=[MessageDefinition(payload=str), MessageDefinition(payload=int)])
+    with pytest.raises(ImproperlyConfiguredException, match="Ambiguous unnamed AsyncAPI message"):
+        OperationDefinition(
+            action="send", messages=[MessageDefinition(name="Named", payload=str), MessageDefinition(payload=int)]
+        )
+    with pytest.raises(TypeError, match="traits must be a list of names"):
+        MessageDefinition(payload=str, traits="shared")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="traits must be a list of names"):
+        OperationDefinition(action="send", traits="common")  # type: ignore[arg-type]

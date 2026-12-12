@@ -333,12 +333,13 @@ def test_openapi_servers_are_not_inherited_by_default() -> None:
     app = server_app(Server(url="https://api.example.com"))
 
     document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
-    disabled = AsyncAPIGenerator(
-        app, AsyncAPIConfig(inherit_openapi=False, inherit_openapi_servers=True)
-    ).build_schema()
+    disabled = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi=False)).build_schema()
 
     assert document["servers"] == disabled["servers"] == {}
     assert "servers" not in document["channels"]["/events"]
+
+    with pytest.raises(ValueError, match="inherit_openapi_servers=True requires inherit_openapi=True"):
+        AsyncAPIConfig(inherit_openapi=False, inherit_openapi_servers=True)
 
 
 def test_relative_openapi_servers_are_skipped() -> None:
@@ -360,3 +361,50 @@ def test_derived_server_name_collision_raises_naming_both_sources() -> None:
         ImproperlyConfiguredException, match=r"server 'openapi'.*AsyncAPIConfig\.servers.*OpenAPIConfig\.servers"
     ):
         AsyncAPIGenerator(app, config).build_schema()
+
+
+def test_openapi_components_none_and_incomplete_oauth_flows_warn_once() -> None:
+    import warnings
+
+    none_components_app = Litestar(openapi_config=openapi_config(components=None))
+    assert (
+        AsyncAPIGenerator(none_components_app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"] == {}
+    )
+
+    list_with_none_app = Litestar(
+        openapi_config=openapi_config(
+            components=[
+                None,
+                Components(
+                    security_schemes={"key": SecurityScheme(type="apiKey", name="k", security_scheme_in="header")}
+                ),
+            ]  # type: ignore[list-item]
+        )
+    )
+    assert list_with_none_app.openapi_config is not None
+    assert (
+        "key" in AsyncAPIGenerator(list_with_none_app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"]
+    )
+
+    missing_urls_scheme = SecurityScheme(
+        type="oauth2",
+        flows=OAuthFlows(
+            implicit=OAuthFlow(scopes={"read": "Read"}),
+            authorization_code=OAuthFlow(authorization_url="https://auth.example.com/authorize"),
+        ),
+    )
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        schemes = security_schemes(("oauth", missing_urls_scheme))
+    assert schemes == {}
+    messages = [str(item.message) for item in recorded]
+    assert len(messages) == 2
+    assert any("implicit" in msg and "authorizationUrl" in msg for msg in messages)
+    assert any("authorization_code" in msg and "tokenUrl" in msg for msg in messages)
+
+    single_broken_flow = SecurityScheme(type="oauth2", flows=OAuthFlows(password=OAuthFlow()))
+    with warnings.catch_warnings(record=True) as recorded_single:
+        warnings.simplefilter("always")
+        assert security_schemes(("oauth_single", single_broken_flow)) == {}
+    assert len(recorded_single) == 1
+    assert "tokenUrl" in str(recorded_single[0].message)

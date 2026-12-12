@@ -27,6 +27,11 @@ def renderer_name(plugin: "OpenAPIRenderPlugin") -> str:
         return "asyncapi:json"
     if isinstance(plugin, YamlRenderPlugin):
         return "asyncapi:yaml"
+    if getattr(plugin, "role", None) == "documentation" and (ui_renderer := getattr(plugin, "renderer", None)) in {
+        "asyncapi",
+        "scalar",
+    }:
+        return "asyncapi:scalar" if ui_renderer == "scalar" else "asyncapi:ui"
     return f"asyncapi:{type(plugin).__name__}"
 
 

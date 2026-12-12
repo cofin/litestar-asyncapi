@@ -4,7 +4,6 @@ from litestar import Litestar, WebSocket, websocket
 
 from litestar_asyncapi import asyncapi_message, asyncapi_operation
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.spec import OperationAction
 
 
@@ -28,7 +27,7 @@ def test_decorator_only_plain_websocket_creates_operations() -> None:
         return None
 
     app = Litestar(route_handlers=[handler])
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator())
+    channels = extract_websocket_channels(app)
     assert len(channels) == 1
     assert channels[0].address == "/ws"
 

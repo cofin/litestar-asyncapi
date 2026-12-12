@@ -162,3 +162,53 @@ def test_optional_field_examples_precede_member_and_generated_examples(enabled: 
     )
     document = AsyncAPIGenerator(Litestar([]), config).build_schema()
     assert document["channels"]["events"]["messages"]["Event"]["examples"] == [{"payload": 7}]
+
+
+def test_newtype_and_all_of_wrapper_and_singular_example_without_ghost_components() -> None:
+    from typing import Annotated, NewType
+
+    from litestar.params import Parameter
+    from pydantic import BaseModel, ConfigDict
+
+    from litestar_asyncapi import ChannelDefinition, MessageDefinition, OperationDefinition
+
+    class PlainEvent(BaseModel):
+        value: int
+
+    class SingularEvent(BaseModel):
+        model_config = ConfigDict(json_schema_extra={"example": {"count": 4}})
+        count: int
+
+    PlainAlias = NewType("PlainAlias", PlainEvent)
+    SingularAlias = NewType("SingularAlias", SingularEvent)
+
+    config = AsyncAPIConfig(
+        channels=[
+            ChannelDefinition(
+                "events",
+                "events",
+                operations=[
+                    OperationDefinition(
+                        action="send",
+                        messages=[
+                            MessageDefinition(name="Plain", payload=PlainAlias),
+                            MessageDefinition(name="Singular", payload=SingularAlias),
+                            MessageDefinition(
+                                name="Wrapped",
+                                payload=Annotated[SingularEvent, Parameter(description="wrapped singular")],
+                            ),
+                        ],
+                    )
+                ],
+            )
+        ]
+    )
+    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    messages = document["channels"]["events"]["messages"]
+    assert "examples" not in messages["Plain"]
+    assert messages["Singular"]["examples"] == [{"payload": {"count": 4}}]
+    assert messages["Wrapped"]["examples"] == [{"payload": {"count": 4}}]
+    assert not any(
+        schema == {} or "PlainAlias" in name or "SingularAlias" in name
+        for name, schema in document["components"]["schemas"].items()
+    )

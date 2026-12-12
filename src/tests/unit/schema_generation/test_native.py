@@ -574,3 +574,46 @@ def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
     second = ChannelsPlugin(MemoryChannelsBackend(), channels=["second"])
     app = Litestar([], plugins=[first, second])
     assert iter_channels_plugins(app) == (first, second)
+
+
+def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cache() -> None:
+    from typing import Annotated
+
+    from litestar.params import Parameter
+
+    from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references, _default_app
+
+    class Row(msgspec.Struct, array_like=True):
+        code: int
+        label: str
+
+    class Holder(msgspec.Struct):
+        first: Row
+        second: Row
+        opt_ge_le: Annotated[int | None, Parameter(ge=0, le=0)] = None
+        opt_gt_lt: Annotated[float | None, Parameter(gt=0, lt=0)] = None
+
+    gen = AsyncAPISchemaGenerator()
+    holder_schema = gen.generate(Holder)
+    assert isinstance(holder_schema, dict)
+    components = gen.components()
+
+    row_key = next(name for name in components if name.endswith("Row"))
+    assert components[row_key]["items"] == [{"type": "integer"}, {"type": "string"}]
+    holder_key = next(name for name in components if name.endswith("Holder"))
+    holder_props = components[holder_key]["properties"]
+    assert holder_props["opt_ge_le"]["minimum"] == 0
+    assert holder_props["opt_ge_le"]["maximum"] == 0
+    assert holder_props["opt_gt_lt"]["exclusiveMinimum"] == 0
+    assert holder_props["opt_gt_lt"]["exclusiveMaximum"] == 0
+
+    row_field = FieldDefinition.from_annotation(Row)
+    registered_row = gen._creator.schema_registry.from_reference(
+        gen._creator.schema_registry.get_reference_for_field_definition(row_field)  # type: ignore[arg-type]
+    )
+    assert len(registered_row.references) == 3
+
+    assert _component_references({"$ref": "#/components/schemas/a~1b~0c%20d"}) == {"a/b~c d"}
+    second_gen = AsyncAPISchemaGenerator()
+    assert _default_app() is gen._app is second_gen._app
+    assert gen._creator is not second_gen._creator

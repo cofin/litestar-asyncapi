@@ -26,15 +26,22 @@ if TYPE_CHECKING:
     from litestar import Litestar
 
     from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 
 __all__ = ("extract_channels_plugin_channels",)
 
 TOPIC_DESCRIPTION = "ChannelsPlugin broker topic"
 
 
+def _topic_content_type(payload: Any) -> str:
+    if payload is str:
+        return "text/plain"
+    if payload is bytes:
+        return "application/octet-stream"
+    return "application/json"
+
+
 def extract_channels_plugin_channels(
-    app: "Litestar", *, schema_generator: "AsyncAPISchemaGenerator", config: "AsyncAPIConfig | None" = None
+    app: "Litestar", *, config: "AsyncAPIConfig | None" = None
 ) -> list[DiscoveredChannel]:
     """Describe ChannelsPlugin generated sockets and configured topics as send-only channels.
 
@@ -45,7 +52,6 @@ def extract_channels_plugin_channels(
 
     Args:
         app: Litestar application.
-        schema_generator: Schema generator shared with the document build.
         config: Optional AsyncAPI configuration controlling which channels are included.
 
     Returns:
@@ -93,8 +99,8 @@ def extract_channels_plugin_channels(
                 address=route.path_format,
                 source=DiscoverySource.CHANNELS_PLUGIN,
                 provenance=provenance,
-                parameters=_path_parameters_to_parameters(route.path_parameters) or None,
-                bindings={},
+                parameters=_path_parameters_to_parameters(route.path_parameters, handler=route.route_handler) or None,
+                bindings=None,
                 operations=[
                     DiscoveredOperation(
                         action=OperationAction.SEND,
@@ -102,7 +108,7 @@ def extract_channels_plugin_channels(
                         messages=[
                             MessageDefinition(
                                 payload=payloads[route_topic],
-                                content_type="application/json",
+                                content_type=_topic_content_type(payloads[route_topic]),
                                 extensions={"x-websocket-mode": mode},
                             )
                             if route_topic in payloads
@@ -189,13 +195,13 @@ def _topic_channel(topic: str, payloads: dict[str, Any], *, provenance: str) -> 
         description=TOPIC_DESCRIPTION,
         source=DiscoverySource.CHANNELS_PLUGIN,
         provenance=provenance,
-        bindings={},
+        bindings=None,
         operations=[
             DiscoveredOperation(
                 action=OperationAction.SEND,
                 provenance=provenance,
                 messages=[
-                    MessageDefinition(payload=payloads[topic], content_type="application/json")
+                    MessageDefinition(payload=payloads[topic], content_type=_topic_content_type(payloads[topic]))
                     if topic in payloads
                     else MessageDefinition(payload=Schema())
                 ],

@@ -29,7 +29,7 @@ def test_listener_infers_receive_and_send_operations() -> None:
     app = Litestar(route_handlers=[handler])
     gen = AsyncAPISchemaGenerator()
 
-    channel = extract_websocket_channels(app, schema_generator=gen)[0]
+    channel = extract_websocket_channels(app)[0]
     actions = {op.action for op in channel.operations}
     assert actions == {OperationAction.RECEIVE, OperationAction.SEND}
 
@@ -54,7 +54,29 @@ def test_listener_omits_send_operation_for_none_return() -> None:
         raise RuntimeError
 
     app = Litestar(route_handlers=[handler])
-    gen = AsyncAPISchemaGenerator()
 
-    channel = extract_websocket_channels(app, schema_generator=gen)[0]
+    channel = extract_websocket_channels(app)[0]
     assert [op.action for op in channel.operations] == [OperationAction.RECEIVE]
+
+
+def test_multiple_websocket_listener_subclasses_have_distinct_operation_ids() -> None:
+    from litestar import Litestar
+    from litestar.handlers import WebsocketListener
+
+    from litestar_asyncapi import AsyncAPIConfig
+    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+
+    class ChatListener(WebsocketListener):
+        path = "/chat"
+
+        async def on_receive(self, data: str) -> str:
+            return data
+
+    class AlertsListener(WebsocketListener):
+        path = "/alerts"
+
+        async def on_receive(self, data: str) -> None:
+            return None
+
+    document = AsyncAPIGenerator(Litestar([ChatListener, AlertsListener]), AsyncAPIConfig()).build_schema()
+    assert {"ChatListener_receive", "ChatListener_send", "AlertsListener_receive"} == set(document["operations"])

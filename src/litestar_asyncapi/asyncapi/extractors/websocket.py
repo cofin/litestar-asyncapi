@@ -1,6 +1,12 @@
 import warnings
 from dataclasses import fields, replace
-from typing import TYPE_CHECKING, Any
+from enum import Enum
+from typing import TYPE_CHECKING, Any, Literal
+
+from litestar.constants import RESERVED_KWARGS
+from litestar.openapi.spec import Example
+from litestar.params import DependencyKwarg, KwargDefinition
+from litestar.types import Empty
 
 from litestar_asyncapi._compat import (
     generated_channels_mode,
@@ -21,25 +27,24 @@ from litestar_asyncapi.spec.bindings import WebSocketChannelBinding
 
 if TYPE_CHECKING:
     from litestar import Litestar
+    from litestar.handlers.base import BaseRouteHandler
     from litestar.handlers.websocket_handlers import WebsocketRouteHandler
     from litestar.types.internal_types import PathParameterDefinition
 
     from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 
 
 __all__ = ("extract_websocket_channels",)
 
+_RESERVED_HANDLER_KWARGS = frozenset((*RESERVED_KWARGS, "receive", "send", "connection_lifespan_dependencies"))
 
-def extract_websocket_channels(
-    app: "Litestar", *, schema_generator: "AsyncAPISchemaGenerator", config: "AsyncAPIConfig | None" = None
-) -> list[DiscoveredChannel]:
+
+def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | None" = None) -> list[DiscoveredChannel]:
     """Extract websocket routes from a Litestar application.
 
     Args:
         app: Litestar application.
-        schema_generator: Schema generator used to produce message/parameter schemas.
-        config: Optional AsyncAPI configuration used to control docstring extraction.
+        config: Optional AsyncAPI configuration used to control route and docstring extraction.
 
     Returns:
         A list of discovered channels.
@@ -63,10 +68,8 @@ def extract_websocket_channels(
         ):
             continue
 
-        parameters = _path_parameters_to_parameters(route.path_parameters)
-        operations = _infer_operations_from_handler(
-            route.route_handler, schema_generator=schema_generator, config=config, app=app
-        )
+        parameters = _path_parameters_to_parameters(route.path_parameters, handler=route.route_handler)
+        operations = _infer_operations_from_handler(route.route_handler, config=config)
         if not operations:
             continue
         for operation in operations:
@@ -87,36 +90,93 @@ def extract_websocket_channels(
     return channels
 
 
-def _should_include_handler(handler: "WebsocketRouteHandler") -> bool:
-    """Honor the handler's resolved ``include_in_schema`` option, defaulting to inclusion.
+def _should_include_handler(handler: "BaseRouteHandler") -> bool:
+    """Honor ownership-layer and handler ``include_in_schema`` flags, defaulting to inclusion.
 
     Returns:
-        ``False`` only when ``include_in_schema`` is explicitly ``False``.
+        ``False`` only when the effective ``include_in_schema`` flag is explicitly ``False``.
     """
-    return handler.opt.get("include_in_schema") is not False
+    included = True
+    for layer in handler.ownership_layers:
+        layer_flag = getattr(layer, "include_in_schema", None)
+        if isinstance(layer_flag, bool):
+            included = layer_flag
+    opt_flag = handler.opt.get("include_in_schema")
+    if isinstance(opt_flag, bool):
+        return opt_flag
+    return included
+
+
+def _stringify_parameter_value(value: Any) -> str:
+    return str(value.value if isinstance(value, Enum) else value)
 
 
 def _path_parameters_to_parameters(
-    path_parameters: "dict[str, PathParameterDefinition]",
+    path_parameters: "dict[str, PathParameterDefinition]", handler: "BaseRouteHandler | None" = None
 ) -> dict[str, Parameter | Reference]:
     """Convert path parameters into AsyncAPI Parameter objects.
 
     AsyncAPI 3.0 parameters are simplified and always treated as strings.
-    The original Python type name is recorded in the parameter description for clarity.
+    When ``handler`` is supplied, explicit ``Parameter(...)`` descriptions, defaults,
+    examples, and ``Enum``/``Literal`` value sets are extracted while ignoring DI and reserved kwargs.
     """
     parameters: dict[str, Parameter | Reference] = {}
+    sig_params = handler.parsed_fn_signature.parameters if handler is not None else {}
+    dependencies = set(handler.resolve_dependencies()) if handler is not None else set()
     for name, param in path_parameters.items():
         type_name = param.type.__name__ if hasattr(param.type, "__name__") else str(param.type)
-        parameters[name] = Parameter(description=f"Path parameter: {name} (type: {type_name})")
+        fallback_description = f"Path parameter: {name} (type: {type_name})"
+        field_def = sig_params.get(name)
+        if (
+            field_def is None
+            or name in _RESERVED_HANDLER_KWARGS
+            or name in dependencies
+            or isinstance(field_def.kwarg_definition, DependencyKwarg)
+        ):
+            parameters[name] = Parameter(description=fallback_description)
+            continue
+
+        kwarg = field_def.kwarg_definition if isinstance(field_def.kwarg_definition, KwargDefinition) else None
+        description = kwarg.description if kwarg is not None and kwarg.description else fallback_description
+
+        raw_default = kwarg.default if kwarg is not None and kwarg.default is not Empty else field_def.default
+        default = (
+            _stringify_parameter_value(raw_default)
+            if ((kwarg is not None and kwarg.default is not Empty) or field_def.has_default)
+            and raw_default is not Empty
+            and raw_default is not None
+            else None
+        )
+
+        examples: list[str] | None = None
+        if kwarg is not None and kwarg.examples:
+            extracted_examples = [
+                _stringify_parameter_value(raw)
+                for item in kwarg.examples
+                if (raw := item.value if isinstance(item, Example) else item) is not None
+            ]
+            examples = extracted_examples or None
+
+        target_field = field_def
+        if field_def.is_optional:
+            non_null = [inner for inner in field_def.inner_types if not inner.is_none_type]
+            if len(non_null) == 1:
+                target_field = non_null[0]
+
+        enum_values: list[str] | None = None
+        if kwarg is not None and kwarg.enum is not None:
+            enum_values = [_stringify_parameter_value(item) for item in kwarg.enum if item is not None] or None
+        elif isinstance(target_field.type_, type) and issubclass(target_field.type_, Enum):
+            enum_values = [_stringify_parameter_value(member) for member in target_field.type_] or None
+        elif target_field.origin is Literal:
+            enum_values = [_stringify_parameter_value(arg) for arg in target_field.args if arg is not None] or None
+
+        parameters[name] = Parameter(description=description, enum=enum_values, default=default, examples=examples)
     return parameters
 
 
 def _infer_operations_from_handler(
-    route_handler: "WebsocketRouteHandler",
-    *,
-    schema_generator: "AsyncAPISchemaGenerator",
-    config: "AsyncAPIConfig",
-    app: "Litestar",
+    route_handler: "WebsocketRouteHandler", *, config: "AsyncAPIConfig"
 ) -> list[DiscoveredOperation]:
     from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
 
@@ -144,21 +204,14 @@ def _infer_operations_from_handler(
             )
             if field is not None and not (action is OperationAction.SEND and field.is_none_type)
         ]
-        operations = _apply_decorator_overrides(
-            route_handler, operations, schema_generator=schema_generator, config=config, app=app
-        )
+        operations = _apply_decorator_overrides(route_handler, operations)
     else:
         metadata = route_handler.opt.get(ASYNCAPI_OPT_KEY)
         explicit = isinstance(metadata, AsyncAPIMetadata) and bool(metadata.operations)
         if not explicit and not config.include_raw_websocket_routes:
             return []
         operations = _apply_decorator_overrides(
-            route_handler,
-            _infer_raw_websocket_operations(route_handler),
-            schema_generator=schema_generator,
-            config=config,
-            app=app,
-            replace_placeholders=True,
+            route_handler, _infer_raw_websocket_operations(route_handler), replace_placeholders=True
         )
         if any(message.payload is None for operation in operations for message in operation.messages or []):
             warnings.warn(
@@ -171,13 +224,7 @@ def _infer_operations_from_handler(
 
 
 def _apply_decorator_overrides(
-    route_handler: Any,
-    operations: list[DiscoveredOperation],
-    *,
-    schema_generator: "AsyncAPISchemaGenerator",
-    config: "AsyncAPIConfig",
-    app: "Litestar",
-    replace_placeholders: bool = False,
+    route_handler: Any, operations: list[DiscoveredOperation], *, replace_placeholders: bool = False
 ) -> list[DiscoveredOperation]:
     from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
 
