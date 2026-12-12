@@ -1,0 +1,1 @@
+import{_r as e}from"./slugify-D7pFGSKp.js";var t=(t,{overrideDescription:n=!0}={})=>{let r=new Set,i=t,a;for(;e(i)&&typeof i.$ref==`string`;){if(r.has(i))return;r.add(i),n&&a===void 0&&typeof i.description==`string`&&(a=i.description),i=i[`$ref-value`]}return e(i)&&a!==void 0?{...i,description:a}:i};export{t};

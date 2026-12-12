@@ -8,7 +8,7 @@ try:
     __version__ = version("litestar-asyncapi")
     __project__ = metadata("litestar-asyncapi")["Name"]
 except PackageNotFoundError:  # pragma: no cover
-    __version__ = "0.3.0"
+    __version__ = "0.4.0"
     __project__ = "litestar-asyncapi"
 finally:
     del PackageNotFoundError, metadata, version
