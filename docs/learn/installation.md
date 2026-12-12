@@ -26,14 +26,14 @@ Install the package into the environment of your Litestar application:
     poetry add litestar-asyncapi
     ```
 
-It supports Python 3.11 to 3.15 and Litestar 2.24 or later. The documentation UI ships inside the wheel, so the application needs neither Node nor a CDN.
+It supports Python 3.11 to 3.15 and Litestar 2.25 or later. The documentation UI ships inside the wheel, so the application needs neither Node nor a CDN.
 
 ## A first application
 
 This application has one WebSocket listener and registers `AsyncAPIPlugin`:
 
 ```python
---8<-- "docs/examples/websocket_listener/app.py"
+--8<-- "docs/examples/websocket_listener/app.py:10"
 ```
 
 Save it as `app.py` and start it with the Litestar CLI:

@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+const port = process.env.PORT || '8917';
+const origin = `http://127.0.0.1:${port}/`;
+
 for (const route of ['asyncapi/docs', 'v30/asyncapi/docs', 'scalar/docs', 'v30/scalar/docs', 'mounted/docs']) {
   test(`${route} renders packaged UI with external network blocked`, async ({ page }) => {
     const errors: string[] = [];
@@ -8,7 +11,7 @@ for (const route of ['asyncapi/docs', 'v30/asyncapi/docs', 'scalar/docs', 'v30/s
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     await page.route('**/*', route => {
       const url = route.request().url(); requested.push(url);
-      return url.startsWith('http://127.0.0.1:8917/') ? route.continue() : route.abort();
+      return url.startsWith(origin) ? route.continue() : route.abort();
     });
     const fetchedSchema = page.waitForResponse(response => /\/(asyncapi|contract)\.json$/.test(new URL(response.url()).pathname));
     await page.goto(`/${route}/`);
@@ -58,7 +61,7 @@ for (const route of ['asyncapi/docs', 'v30/asyncapi/docs', 'scalar/docs', 'v30/s
     expect(document.channels.events.messages.ForbiddenMessage.payload.schema).toBe(false);
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => (window as any).pwned)).toBeUndefined();
-    expect(requested.filter(url => !url.startsWith('http://127.0.0.1:8917/'))).toEqual([]);
+    expect(requested.filter(url => !url.startsWith(origin))).toEqual([]);
     if (route.includes('scalar')) expect(requested.some(url => /react-.*\.js/.test(url))).toBe(false);
   });
 }
@@ -93,7 +96,7 @@ test('restrictive CSP retains the schema download and readable fallback', async 
 test('literal reference keys display without external resolution', async ({ page }) => {
   const external: string[] = [];
   await page.route('**/*', async route => {
-    if (!route.request().url().startsWith('http://127.0.0.1:8917/')) {
+    if (!route.request().url().startsWith(origin)) {
       external.push(route.request().url());
       return route.abort();
     }

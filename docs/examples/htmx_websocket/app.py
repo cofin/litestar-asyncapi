@@ -9,17 +9,14 @@
 # ///
 import json
 from html import escape
-from typing import TYPE_CHECKING
+from typing import Any
 from urllib.parse import parse_qs
 
-from litestar import Litestar, Response, get, websocket
+from litestar import Litestar, Response, WebSocket, get, websocket
 from litestar.enums import MediaType
 
 from litestar_asyncapi import AsyncAPIPlugin, asyncapi_message, asyncapi_operation
 from litestar_asyncapi.spec import OperationAction
-
-if TYPE_CHECKING:
-    from litestar import WebSocket
 
 __all__ = ("htmx_socket", "playground")
 
@@ -37,7 +34,7 @@ __all__ = ("htmx_socket", "playground")
     action="send", payload=str, name="HtmlFragment", content_type="text/html", summary="HTML fragment response"
 )
 @websocket("/ws/htmx")
-async def htmx_socket(socket: "WebSocket") -> None:
+async def htmx_socket(socket: WebSocket[Any, Any, Any]) -> None:
     """Handle HTMX WebSocket messages.
 
     Receives form data or JSON from HTMX and returns HTML fragments for OOB swap.

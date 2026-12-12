@@ -55,3 +55,12 @@ def test_manifest_is_parsed_once_across_pages(monkeypatch) -> None:
     assert first == second
     assert "assets/ui/" in first
     assert len(reads) == 1
+
+
+def test_ui_plugin_rejects_unsupported_renderer() -> None:
+    import pytest
+
+    from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin
+
+    with pytest.raises(ValueError, match=r"Unsupported renderer 'redoc'\. Expected 'asyncapi' or 'scalar'\."):
+        AsyncAPIUIRenderPlugin(renderer="redoc")  # type: ignore[arg-type]

@@ -1,7 +1,11 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from litestar_asyncapi.spec.bindings.base import Binding
+
+if TYPE_CHECKING:
+    from litestar_asyncapi.spec.reference import Reference
+    from litestar_asyncapi.spec.schema import Schema
 
 __all__ = ("KafkaChannelBinding", "KafkaMessageBinding", "KafkaServerBinding")
 
@@ -34,7 +38,7 @@ class KafkaChannelBinding(Binding):
 class KafkaMessageBinding(Binding):
     """Kafka message binding describing the key and schema id."""
 
-    key: dict[str, Any] | bool | None = None
+    key: "Schema | Reference | dict[str, Any] | bool | None" = None
     """Schema of the message key."""
     schema_id_location: str | None = None
     """Where the schema id is stored: ``header`` or ``payload``."""

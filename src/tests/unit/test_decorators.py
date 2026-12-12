@@ -123,13 +123,44 @@ def test_decorators_normalize_action_through_operation_definition() -> None:
 
 
 def test_decorators_require_route_handler_instance() -> None:
+    from litestar import Controller, Router, get
     from litestar.exceptions import ImproperlyConfiguredException
 
     def plain() -> None:
         return None
 
-    with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
-        asyncapi_operation(action="send", summary="x")(plain)
+    class SampleController(Controller):
+        path = "/ctrl"
+
+        @get("/ping")
+        async def ping(self) -> dict[str, str]:
+            return {"ok": "yes"}
+
+    router = Router("/r", route_handlers=[])
+
+    for target in (plain, SampleController, router):
+        with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
+            asyncapi_operation(action="send", summary="x")(target)
+        with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
+            asyncapi_message(action="send", payload=str)(target)
+
+
+def test_bottom_up_unnamed_then_named_message_decorator_and_operation_messages_fail() -> None:
+    from litestar.exceptions import ImproperlyConfiguredException
+
+    from litestar_asyncapi import MessageDefinition
+
+    async def fn(data: str) -> None:
+        return None
+
+    unnamed = asyncapi_message(action="receive", payload=str)(websocket_listener("/bottom-up")(fn))
+    with pytest.raises(ImproperlyConfiguredException, match=r"Ambiguous unnamed.*/bottom-up.*handler fn:"):
+        asyncapi_message(action="receive", name="Named", payload=int)(unnamed)
+
+    with pytest.raises(ImproperlyConfiguredException, match="Ambiguous unnamed AsyncAPI message"):
+        asyncapi_operation(
+            action="receive", messages=[MessageDefinition(payload=str), MessageDefinition(name="Second", payload=int)]
+        )(websocket_listener("/op-unnamed")(fn))
 
 
 def test_operation_decorator_accepts_security_and_reply_names() -> None:

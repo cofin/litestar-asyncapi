@@ -1,11 +1,14 @@
 import json
 import re
 import warnings
+from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass, fields, is_dataclass, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
+from enum import Enum
 from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
 from urllib.parse import quote, unquote
 
+import msgspec
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.typing import FieldDefinition
 
@@ -34,16 +37,15 @@ from litestar_asyncapi.asyncapi.openapi import (
     inherited_servers,
 )
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
+from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.asyncapi.utils.examples import generate_example, normalize_examples
 from litestar_asyncapi.spec import (
     AsyncAPI,
     Channel,
     Message,
-    MessageTrait,
     MultiFormatSchema,
     Operation,
     OperationAction,
-    OperationTrait,
     Reference,
     Reply,
     Schema,
@@ -73,6 +75,12 @@ class AsyncAPIGenerator:
     """Application whose routes and plugins are documented."""
     config: "AsyncAPIConfig"
     """Configuration that supplies metadata, explicit contracts and discovery flags."""
+    _last_raw_schema: dict[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def last_raw_schema(self) -> dict[str, Any] | None:
+        """Return the un-normalized schema dict produced by the latest ``build_asyncapi`` call."""
+        return self._last_raw_schema
 
     def build_asyncapi(self) -> AsyncAPI:
         """Build an AsyncAPI document object.
@@ -80,6 +88,7 @@ class AsyncAPIGenerator:
         Returns:
             The generated AsyncAPI document.
         """
+        self._last_raw_schema = None
         schema_generator = AsyncAPISchemaGenerator(self.app)
         openapi = self.app.openapi_config
         document = AsyncAPI(
@@ -108,14 +117,16 @@ class AsyncAPIGenerator:
             )
         _merge_components(document.components.operation_traits, self.config.to_operation_traits(), "operationTraits")
         _merge_components(document.components.message_traits, self.config.to_message_traits(), "messageTraits")
-        discovered = _normalize_channels(_discover_channels(self.app, self.config, schema_generator))
+        discovered = _normalize_channels(_discover_channels(self.app, self.config))
         channels = _populate_channels(document, discovered, websocket_servers=list(derived_servers))
         _populate_operations(
             document, discovered, channels, config=self.config, schema_generator=schema_generator, app=self.app
         )
 
         _merge_components(document.components.schemas, schema_generator.components(), "schemas")
-        _validate_references(document.to_schema())
+        raw_schema = document.to_schema()
+        _validate_references(raw_schema)
+        self._last_raw_schema = raw_schema
 
         return document
 
@@ -125,7 +136,9 @@ class AsyncAPIGenerator:
         Returns:
             The generated AsyncAPI document as a ``dict``.
         """
-        return self.build_asyncapi().to_schema()
+        document = self.build_asyncapi()
+        raw_schema = self._last_raw_schema if self._last_raw_schema is not None else document.to_schema()
+        return cast("dict[str, Any]", normalize_json_value(raw_schema, self.app.type_encoders))
 
 
 def _default_operation_id(channel_key: str, action: OperationAction) -> str:
@@ -181,14 +194,13 @@ def _ensure_unique_message_key(message_key: str, used_keys: set[str]) -> str:
     return candidate
 
 
-def _discover_channels(
-    app: "Litestar", config: "AsyncAPIConfig", schema_generator: AsyncAPISchemaGenerator
-) -> list[DiscoveredChannel]:
+def _discover_channels(app: "Litestar", config: "AsyncAPIConfig") -> list[DiscoveredChannel]:
     discovered: list[DiscoveredChannel] = []
     if config.include_websocket_routes:
-        discovered.extend(extract_websocket_channels(app, schema_generator=schema_generator, config=config))
-    discovered.extend(extract_channels_plugin_channels(app, schema_generator=schema_generator, config=config))
-    discovered.extend(extract_sse_channels(app, schema_generator=schema_generator, config=config))
+        discovered.extend(extract_websocket_channels(app, config=config))
+    discovered.extend(extract_channels_plugin_channels(app, config=config))
+    websocket_paths = {channel.key for channel in discovered if channel.route_identity is not None}
+    discovered.extend(extract_sse_channels(app, config=config, websocket_paths=websocket_paths))
     explicit: dict[str, tuple[ChannelDefinition, str]] = {}
     for index, channel in enumerate(config.channels):
         source = f"AsyncAPIConfig.channels[{index}] ({channel.key})"
@@ -289,9 +301,9 @@ def _populate_operations(
     used_operation_ids: set[str] = set()
     used_operation_keys: set[str] = set()
     channel_message_keys: dict[str, set[str]] = {}
-    named_messages: dict[tuple[str, str], tuple[str, str]] = {}
-    operation_traits = set(document.components.operation_traits)
-    message_traits = set(document.components.message_traits)
+    channel_message_aliases: dict[str, dict[str, str]] = {}
+    named_messages: dict[tuple[str, bool, str], tuple[str, str]] = {}
+    message_traits = document.components.message_traits
 
     for discovered_channel in discovered:
         channel_key = discovered_channel.key
@@ -311,10 +323,14 @@ def _populate_operations(
             used_operation_ids.add(operation_id.casefold())
             used_operation_keys.add(operation_key.casefold())
 
-            messages: list[Message | Reference] = []
+            messages: list[Reference] = []
             for definition, message in prepared_messages:
                 channel.messages = channel.messages or {}
-                named_key = (channel_key, definition.name if definition.name is not None else f"@{operation_key}")
+                named_key = (
+                    (channel_key, True, definition.name)
+                    if definition.name is not None
+                    else (channel_key, False, operation_key)
+                )
                 existing = named_messages.get(named_key)
                 if existing is not None:
                     message_key, source = existing
@@ -330,19 +346,22 @@ def _populate_operations(
                         message_key,
                         getattr(discovered_operation, "provenance", discovered_channel.provenance),
                     )
+                    if definition.name is not None:
+                        channel_message_aliases.setdefault(channel_key, {})[definition.name] = message_key
                 reference = Reference(
                     ref=f"#/channels/{_json_pointer_escape(channel_key)}/messages/{_json_pointer_escape(message_key)}"
                 )
                 if reference not in messages:
                     messages.append(reference)
 
-            operation_trait_refs = (
-                _resolve_operation_traits(discovered_operation.traits, available=operation_traits)
-                if discovered_operation.traits
-                else None
-            )
-
             provenance = getattr(discovered_operation, "provenance", discovered_channel.provenance)
+            operation_trait_refs = _resolve_names(
+                discovered_operation.traits,
+                available=document.components.operation_traits,
+                kind="operation trait",
+                pointer="#/components/operationTraits",
+                context=f" in {provenance}",
+            )
             operation = Operation(
                 action=OperationAction(discovered_operation.action),
                 channel=channel_ref,
@@ -367,7 +386,9 @@ def _populate_operations(
                 replies.append((operation, discovered_operation.reply, provenance))
 
     for operation, reply, provenance in replies:
-        operation.reply = _resolve_reply(reply, channels=channels, provenance=provenance)
+        operation.reply = _resolve_reply(
+            reply, channels=channels, message_keys=channel_message_aliases, provenance=provenance
+        )
 
 
 def _resolve_names(
@@ -388,17 +409,21 @@ def _resolve_names(
     return resolved
 
 
-def _resolve_reply(reply: ReplyDefinition, *, channels: dict[str, Channel], provenance: str) -> Reply:
+def _resolve_reply(
+    reply: ReplyDefinition, *, channels: dict[str, Channel], message_keys: dict[str, dict[str, str]], provenance: str
+) -> Reply:
     channel = channels.get(reply.channel)
     if channel is None:
         message = f"Unknown reply channel {reply.channel!r} in {provenance}; valid names: {sorted(channels)!r}"
         raise ImproperlyConfiguredException(message)
     channel_pointer = f"#/channels/{_json_pointer_escape(reply.channel)}"
+    aliases = message_keys.get(reply.channel, {})
+    requested_messages = [aliases.get(name, name) for name in reply.messages] if reply.messages is not None else None
     return Reply(
         address=reply.address,
         channel=Reference(ref=channel_pointer),
         messages=_resolve_names(
-            reply.messages,
+            requested_messages,
             available=channel.messages or {},
             kind="reply message",
             pointer=f"{channel_pointer}/messages",
@@ -413,7 +438,7 @@ def _prepare_operations(
     schema_generator: AsyncAPISchemaGenerator,
     app: "Litestar",
     config: "AsyncAPIConfig",
-    message_traits: set[str],
+    message_traits: dict[str, Any],
 ) -> list[tuple[OperationDefinition, list[tuple[MessageDefinition, Message]]]]:
     """Order operations by their assembled contracts, including encoded literal examples."""
     prepared = []
@@ -443,32 +468,6 @@ def _prepare_operations(
     )
 
 
-def _resolve_operation_traits(
-    traits: list[str | OperationTrait | Reference], *, available: set[str]
-) -> "list[OperationTrait | Reference]":
-    missing = [name for name in traits if isinstance(name, str) and name not in available]
-    if missing:
-        msg = f"Unknown operation traits referenced: {missing!r}. Register them on AsyncAPIConfig.operation_traits."
-        raise ImproperlyConfiguredException(msg)
-    return [
-        Reference(ref=f"#/components/operationTraits/{_json_pointer_escape(name)}") if isinstance(name, str) else name
-        for name in traits
-    ]
-
-
-def _resolve_message_traits(
-    traits: list[str | MessageTrait | Reference], *, available: set[str]
-) -> "list[MessageTrait | Reference]":
-    missing = [name for name in traits if isinstance(name, str) and name not in available]
-    if missing:
-        msg = f"Unknown message traits referenced: {missing!r}. Register them on AsyncAPIConfig.message_traits."
-        raise ImproperlyConfiguredException(msg)
-    return [
-        Reference(ref=f"#/components/messageTraits/{_json_pointer_escape(name)}") if isinstance(name, str) else name
-        for name in traits
-    ]
-
-
 def _build_message(
     definition: MessageDefinition,
     *,
@@ -476,7 +475,7 @@ def _build_message(
     app: "Litestar",
     config: "AsyncAPIConfig",
     provenance: str,
-    message_traits: set[str],
+    message_traits: dict[str, Any],
 ) -> Message:
 
     def schema(value: object | None) -> Any:
@@ -510,17 +509,23 @@ def _build_message(
         examples=normalize_examples(cast("list[Any]", examples), app=app) if examples is not None else None,
         content_type=definition.content_type or _infer_content_type(payload),
         correlation_id=definition.correlation_id,
-        traits=_resolve_message_traits(definition.traits, available=message_traits)
-        if definition.traits is not None
-        else None,
+        traits=_resolve_names(
+            definition.traits,
+            available=message_traits,
+            kind="message trait",
+            pointer="#/components/messageTraits",
+            context=f" in {provenance}",
+        ),
         bindings=definition.bindings,
         tags=definition.tags,
         extensions=definition.extensions,
     )
 
 
-def _infer_content_type(payload: Schema | Reference | dict[str, Any] | bool) -> str | None:
-    value = payload.to_schema() if isinstance(payload, (Schema, Reference)) else payload
+def _infer_content_type(payload: Schema | Reference | MultiFormatSchema | dict[str, Any] | bool | None) -> str | None:
+    if payload is None:
+        return None
+    value = payload.to_schema() if isinstance(payload, (Schema, Reference, MultiFormatSchema)) else payload
     if not isinstance(value, dict):
         return None
     raw_types = value.get("type")
@@ -533,6 +538,10 @@ def _infer_content_type(payload: Schema | Reference | dict[str, Any] | bool) -> 
         or "array" in schema_types
     ):
         return "application/json"
+    for key in ("oneOf", "anyOf", "allOf"):
+        branches = value.get(key)
+        if isinstance(branches, list) and any(_infer_content_type(branch) == "application/json" for branch in branches):
+            return "application/json"
     return None
 
 
@@ -554,6 +563,35 @@ def _definition_key(value: Any) -> str:
             result = [stable(item.field), stable(item.dto), stable(item.dto.config)]
         elif isinstance(item, type):
             result = f"{item.__module__}.{item.__qualname__}"
+        elif isinstance(item, Enum):
+            result = {
+                "__enum__": f"{type(item).__module__}.{type(item).__qualname__}",
+                "name": item.name,
+                "value": stable(item.value),
+            }
+        elif item is msgspec.UNSET:
+            result = {"__unset__": True}
+        elif isinstance(item, msgspec.Struct):
+            result = {
+                "__struct__": f"{type(item).__module__}.{type(item).__qualname__}",
+                "fields": {name: stable(getattr(item, name)) for name in item.__struct_fields__},
+            }
+        elif isinstance(getattr(type(item), "model_fields", None), Mapping) and callable(
+            getattr(item, "model_dump", None)
+        ):
+            extra = getattr(item, "__pydantic_extra__", None) or getattr(item, "model_extra", None)
+            result = {
+                "__pydantic__": f"{type(item).__module__}.{type(item).__qualname__}",
+                "fields": {name: stable(getattr(item, name, None)) for name in type(item).model_fields},
+                "extra": stable(extra) if isinstance(extra, Mapping) else None,
+            }
+        elif (attrs_attrs := getattr(type(item), "__attrs_attrs__", None)) is not None:
+            result = {
+                "__attrs__": f"{type(item).__module__}.{type(item).__qualname__}",
+                "fields": {attr.name: stable(getattr(item, attr.name)) for attr in attrs_attrs},
+            }
+        elif isinstance(item, re.Pattern):
+            result = {"__pattern__": item.pattern, "flags": item.flags}
         elif isinstance(item, BaseSchemaObject):
             result = stable(item.to_schema())
         elif is_dataclass(item):
@@ -615,11 +653,13 @@ def _reference_index(
     dict[tuple[str, ...], str],
     dict[tuple[str, ...], dict[str, Any]],
     list[tuple[tuple[str, ...], str, str, tuple[str, ...] | None]],
+    dict[tuple[str, ...], tuple[str, ...]],
 ]:
     """Validate known AsyncAPI reference positions without traversing literal payload data."""
     kinds: dict[tuple[str, ...], str] = {}
     objects: dict[tuple[str, ...], dict[str, Any]] = {}
     references: list[tuple[tuple[str, ...], str, str, tuple[str, ...] | None]] = []
+    schema_bases: dict[tuple[str, ...], tuple[str, ...]] = {}
     component_kinds = {
         "schemas": "schema",
         "messages": "message",
@@ -642,6 +682,7 @@ def _reference_index(
         "messageBindings": "messageBindings",
     }
     fields_by_kind = {
+        "info": {"tags": ("tag", "list"), "externalDocs": ("externalDocs", "one")},
         "channel": {"messages": ("message", "map"), "parameters": ("parameter", "map"), "servers": ("server", "list")},
         "operation": {
             "channel": ("channel", "one"),
@@ -669,11 +710,13 @@ def _reference_index(
         objects[path] = value
         if kind == "schema":
             schema_base = schema_base or path
+            schema_bases[path] = schema_base
             if "schemaFormat" in value:
                 return
         if "$ref" in value:
             references.append((path, kind, value["$ref"], schema_base))
-            return
+            if kind != "schema":
+                return
         if kind == "schema":
             for name in ("properties", "patternProperties", "definitions", "$defs", "dependentSchemas", "dependencies"):
                 for key, child in value.get(name, {}).items():
@@ -718,6 +761,8 @@ def _reference_index(
             else:
                 visit(child, child_kind, (*path, name))
 
+    if isinstance(info := document.get("info"), dict):
+        visit(info, "info", ("info",))
     for name, kind in (("channels", "channel"), ("operations", "operation"), ("servers", "server")):
         for key, value in document.get(name, {}).items():
             visit(value, kind, (name, key))
@@ -725,28 +770,31 @@ def _reference_index(
         for key, value in document.get("components", {}).get(name, {}).items():
             visit(value, kind, ("components", name, key))
 
-    return kinds, objects, references
+    return kinds, objects, references, schema_bases
 
 
 def _reference_error(message: str) -> NoReturn:
     raise ImproperlyConfiguredException(message)
 
 
+def _resolve_pointer(
+    ref: str, kinds: dict[tuple[str, ...], str], base: tuple[str, ...] | None = None
+) -> tuple[str, ...]:
+    fragment = unquote(ref[1:])
+    if fragment and not fragment.startswith("/"):
+        _reference_error(f"Unsupported local reference {ref!r}: expected a JSON Pointer")
+    tokens = tuple(fragment[1:].split("/")) if fragment else ()
+    if any(re.search(r"~(?![01])", token) for token in tokens):
+        _reference_error(f"Invalid JSON Pointer escaping in {ref!r}")
+    path = tuple(token.replace("~1", "/").replace("~0", "~") for token in tokens)
+    if base is not None and path not in kinds:
+        return (*base, *path)
+    return path
+
+
 def _validate_references(document: dict[str, Any]) -> None:
     """Resolve local typed references and enforce root and selected-channel restrictions."""
-    kinds, objects, references = _reference_index(document)
-
-    def pointer(ref: str, base: tuple[str, ...] | None = None) -> tuple[str, ...]:
-        fragment = unquote(ref[1:])
-        if fragment and not fragment.startswith("/"):
-            _reference_error(f"Unsupported local reference {ref!r}: expected a JSON Pointer")
-        tokens = tuple(fragment[1:].split("/")) if fragment else ()
-        if any(re.search(r"~(?![01])", token) for token in tokens):
-            _reference_error(f"Invalid JSON Pointer escaping in {ref!r}")
-        path = tuple(token.replace("~1", "/").replace("~0", "~") for token in tokens)
-        if base is not None and path not in kinds:
-            return (*base, *path)
-        return path
+    kinds, objects, references, schema_bases = _reference_index(document)
 
     def resolve(
         ref: str, kind: str, source: tuple[str, ...], base: tuple[str, ...] | None
@@ -755,7 +803,7 @@ def _validate_references(document: dict[str, Any]) -> None:
             _reference_error(f"Invalid reference at {'/'.join(source)}: expected a string")
         if not ref.startswith("#"):
             return None
-        path = pointer(ref, base)
+        path = _resolve_pointer(ref, kinds, base)
         initial = path
         seen: set[tuple[str, ...]] = set()
         while True:
@@ -770,9 +818,11 @@ def _validate_references(document: dict[str, Any]) -> None:
             if "$ref" not in target:
                 return initial, path
             next_ref = target["$ref"]
+            if not isinstance(next_ref, str):
+                _reference_error(f"Invalid reference at {'/'.join(path)}: expected a string")
             if not next_ref.startswith("#"):
                 return initial, None
-            path = pointer(next_ref, base)
+            path = _resolve_pointer(next_ref, kinds, schema_bases.get(path))
 
     for path, kind, ref, base in references:
         resolved = resolve(ref, kind, path, base)

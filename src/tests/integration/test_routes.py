@@ -91,7 +91,7 @@ def test_docs_under_asgi_mount_with_accumulated_root_path() -> None:
 
 def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
     from litestar import get
-    from litestar.di import Provide
+    from litestar.di import NamedDependency, Provide
 
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
 
@@ -101,7 +101,7 @@ def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
 
         def receive_router(self, router) -> None:
             @get("/dependency", sync_to_thread=False)
-            def dependency(token: str) -> dict[str, str]:
+            def dependency(token: NamedDependency[str]) -> dict[str, str]:
                 return {"token": token}
 
             router.register(dependency)
@@ -162,3 +162,56 @@ def test_nested_docs_route_configuration(enabled: bool) -> None:
         assert client.get("/events/asyncapi.json").status_code == (200 if enabled else 404)
         assert client.get("/events/playground").status_code == (200 if enabled else 404)
         assert client.get("/asyncapi/asyncapi.json").status_code == 404
+
+
+def test_split_404_fallback_without_root_renderer() -> None:
+    from litestar_asyncapi.plugins import JsonRenderPlugin
+
+    config = DocsConfig(render_plugins=[JsonRenderPlugin(path="/schema.json")])
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=config))])) as client:
+        root_missing = client.get("/asyncapi/")
+        assert root_missing.status_code == 404
+        assert root_missing.headers["content-type"].startswith("text/html")
+        assert "Error 404" in root_missing.text
+
+        path_missing = client.get("/asyncapi/missing")
+        assert path_missing.status_code == 404
+        assert path_missing.headers["content-type"].startswith("text/html")
+        assert "Error 404" in path_missing.text
+
+        for suffix in ("/asyncapi/missing.json", "/asyncapi/missing.yaml"):
+            ext_missing = client.get(suffix)
+            assert ext_missing.status_code == 404
+            assert "Error 404" not in ext_missing.text
+
+
+def test_empty_ui_path_and_concurrent_react_and_scalar_renderers() -> None:
+    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, AsyncAPIUIRenderPlugin
+
+    empty_path_docs = DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(path="")])
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=empty_path_docs))])) as client:
+        response = client.get("/asyncapi/")
+        assert response.status_code == 200
+        assert "assets/bootstrap.js" in response.text
+
+    dual_docs = DocsConfig(
+        render_plugins=[
+            AsyncAPIUIRenderPlugin(path="/", renderer="asyncapi"),
+            AsyncAPIUIRenderPlugin(path="/scalar", renderer="scalar"),
+        ]
+    )
+    with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=dual_docs))])) as client:
+        react = client.get("/asyncapi/")
+        scalar = client.get("/asyncapi/scalar")
+        assert react.status_code == 200
+        assert scalar.status_code == 200
+        assert 'entry="react"' in react.text or '"entry": "react"' in react.text or "bootstrap.js" in react.text
+        assert "/asyncapi/scalar" in react.text
+        assert "/asyncapi/" in scalar.text
+
+    class ui(AsyncAPIRenderPlugin):  # noqa: N801
+        def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
+            return b"custom"
+
+    with pytest.raises(ValueError, match="Duplicate documentation renderer name: asyncapi:ui"):
+        DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(), ui(path="/custom", media_type="text/plain")])

@@ -176,3 +176,11 @@ def test_declared_legacy_does_not_reinterpret_modern_annotations() -> None:
 def test_declared_2019_dialect_is_not_reinterpreted_as_2020() -> None:
     with pytest.raises(ImproperlyConfiguredException, match="unsupported schema dialect"):
         to_asyncapi_schema({"$schema": "https://json-schema.org/draft/2019-09/schema", "prefixItems": [False]})
+
+
+@pytest.mark.parametrize("bad_schema", [[], {}, 123, None])
+def test_non_string_schema_dialect_raises_configured_error_with_pointer(bad_schema: object) -> None:
+    with pytest.raises(ImproperlyConfiguredException, match=r"#/\$schema: \$schema must be a string"):
+        to_asyncapi_schema({"$schema": bad_schema})
+    with pytest.raises(ImproperlyConfiguredException, match=r"#/properties/x/\$schema: \$schema must be a string"):
+        to_asyncapi_schema({"properties": {"x": {"$schema": bad_schema}}})

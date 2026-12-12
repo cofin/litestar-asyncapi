@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from typing import Any
 
-from litestar import Litestar, websocket
+from litestar import Litestar, WebSocket, websocket
 
 from litestar_asyncapi import AsyncAPIPlugin, asyncapi_message, asyncapi_operation
 from litestar_asyncapi.spec import OperationAction
@@ -16,7 +15,7 @@ def test_plugin_generates_operations_from_decorator_only_plain_websocket() -> No
     @asyncapi_operation(action="receive", operation_id="recv")
     @asyncapi_message(action="receive", payload=InPayload, name="Inbound")
     @websocket("/ws")
-    async def handler(socket: Any) -> None:
+    async def handler(socket: WebSocket) -> None:
         return None
 
     plugin = AsyncAPIPlugin()

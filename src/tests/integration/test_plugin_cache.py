@@ -122,3 +122,129 @@ def test_request_host_and_nested_document_mutations_do_not_change_cached_json() 
         second = client.get("/asyncapi/asyncapi.json", headers={"host": "second.invalid"})
     assert first.content == second.content == plugin.get_asyncapi_json(app)
     assert first.json()["components"]["schemas"]["Example"]["default"] == {"nested": [None]}
+
+
+def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
+    from litestar import Litestar, websocket_listener
+    from litestar.plugins import CLIPlugin, InitPlugin, ReceiveRoutePlugin
+
+    @websocket_listener("/initial")
+    async def initial(data: str) -> str:
+        return data
+
+    @websocket_listener("/dynamic")
+    async def dynamic(data: str) -> str:
+        return data
+
+    plugin = AsyncAPIPlugin()
+    assert isinstance(plugin, (InitPlugin, CLIPlugin, ReceiveRoutePlugin))
+    assert not hasattr(plugin, "__dict__")
+
+    app = Litestar([initial], plugins=[plugin])
+    assert app.plugins.get(AsyncAPIPlugin) is plugin
+
+    first_schema = plugin.get_asyncapi_schema(app)
+    assert set(first_schema["channels"]) == {"/initial"}
+
+    app.register(dynamic)
+    updated_schema = plugin.get_asyncapi_schema(app)
+    assert set(updated_schema["channels"]) == {"/initial", "/dynamic"}
+    assert plugin._app is app
+
+
+def test_configured_topics_lookup_handles_subclasses_and_pluginless_apps() -> None:
+    from litestar import Litestar
+    from litestar.channels import ChannelsPlugin
+    from litestar.channels.backends.memory import MemoryChannelsBackend
+
+    from litestar_asyncapi.asyncapi.extractors.channels import _configured_topics
+
+    class CustomAsyncAPIPlugin(AsyncAPIPlugin):
+        __slots__ = ()
+
+    channels_plugin = ChannelsPlugin(MemoryChannelsBackend(), channels=["orders"], arbitrary_channels_allowed=True)
+    subclass_plugin = CustomAsyncAPIPlugin()
+    app_with_subclass = Litestar([], plugins=[subclass_plugin, channels_plugin])
+    topics = _configured_topics(app_with_subclass)
+    assert len(topics) == 1
+    assert topics[0][0] is channels_plugin
+    assert topics[0][1].topics == ("orders",)
+
+    plain_app = Litestar([], plugins=[ChannelsPlugin(MemoryChannelsBackend(), channels=["plain"])])
+    plain_topics = _configured_topics(plain_app)
+    assert len(plain_topics) == 1
+    assert plain_topics[0][1].topics == ("plain",)
+
+
+def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    import copy
+
+    from litestar import Litestar
+    from litestar.testing import TestClient
+
+    from litestar_asyncapi import DocsConfig
+    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+    from litestar_asyncapi.plugins import JsonRenderPlugin
+    from litestar_asyncapi.plugins import core as core_module
+    from litestar_asyncapi.spec import AsyncAPI
+
+    to_schema_calls = 0
+    original_to_schema = AsyncAPI.to_schema
+
+    def tracked_to_schema(self: AsyncAPI) -> dict[str, object]:
+        nonlocal to_schema_calls
+        to_schema_calls += 1
+        return original_to_schema(self)
+
+    monkeypatch.setattr(AsyncAPI, "to_schema", tracked_to_schema)
+
+    gen_schema = AsyncAPIGenerator(app=Litestar([]), config=AsyncAPIConfig()).build_schema()
+    assert gen_schema["asyncapi"] == "3.1.0"
+    assert to_schema_calls == 1
+
+    to_schema_calls = 0
+    uncached = AsyncAPIPlugin(AsyncAPIConfig(use_cache=False))
+    uncached_app = Litestar([], plugins=[uncached])
+    deepcopy_calls = 0
+    original_deepcopy = copy.deepcopy
+
+    def tracked_deepcopy(value: object, memo: object = None) -> object:
+        nonlocal deepcopy_calls
+        deepcopy_calls += 1
+        return original_deepcopy(value, memo) if memo is not None else original_deepcopy(value)
+
+    monkeypatch.setattr(core_module, "deepcopy", tracked_deepcopy)
+    uncached_schema = uncached.get_asyncapi_schema(uncached_app)
+    assert uncached_schema["asyncapi"] == "3.1.0"
+    assert to_schema_calls == 1
+    assert deepcopy_calls == 0
+
+    cached = AsyncAPIPlugin(AsyncAPIConfig(use_cache=True))
+    app = Litestar([], plugins=[cached])
+    cached.get_asyncapi_json(app)
+    deepcopy_calls = 0
+    with TestClient(app) as client:
+        json_response = client.get("/asyncapi/asyncapi.json")
+        ui_response = client.get("/asyncapi/")
+    assert json_response.status_code == 200
+    assert json_response.content == cached.get_asyncapi_json(app)
+    assert ui_response.status_code == 200
+    assert deepcopy_calls == 0
+
+    class CustomJsonRenderer(JsonRenderPlugin):
+        def render(self, request, openapi_schema) -> bytes:
+            del request
+            return f"custom:{openapi_schema['info']['title']}".encode()
+
+    subclass_app = Litestar(
+        [],
+        plugins=[
+            AsyncAPIPlugin(
+                AsyncAPIConfig(
+                    title="Subclass", docs=DocsConfig(render_plugins=[CustomJsonRenderer(path="/custom.json")])
+                )
+            )
+        ],
+    )
+    with TestClient(subclass_app) as client:
+        assert client.get("/asyncapi/custom.json").text == "custom:Subclass"

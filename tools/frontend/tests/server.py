@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 import uvicorn
 from litestar import Litestar, WebSocket, asgi, get, websocket
+from litestar.params import FromPath
 from litestar.types import Receive, Scope, Send
 
 from litestar_asyncapi import (
@@ -81,7 +82,7 @@ probe: dict[str, Any] = {"frames": [], "connections": 0, "closed": 0, "urls": []
 
 
 @websocket("/echo/{room:str}")
-async def echo(socket: WebSocket, room: str) -> None:
+async def echo(socket: WebSocket[Any, Any, Any], room: FromPath[str]) -> None:
     if room == "secure" and socket.query_params.get("token") != "secret-query":
         await socket.close(code=1008)
         return
@@ -94,6 +95,8 @@ async def echo(socket: WebSocket, room: str) -> None:
             if event["type"] == "websocket.disconnect":
                 break
             text = event.get("text")
+            if text is None:
+                continue
             probe["frames"].append(text)
             await socket.send_text(text)
     finally:
@@ -110,7 +113,11 @@ def interactive_config() -> AsyncAPIConfig:
         title="Interactive contracts",
         docs=DocsConfig(path="/interactive", interactive=True),
         servers={
-            "echo": Server(host="127.0.0.1:{port}", protocol="ws", variables={"port": ServerVariable(default="8917")})
+            "echo": Server(
+                host="127.0.0.1:{port}",
+                protocol="ws",
+                variables={"port": ServerVariable(default=os.environ.get("PORT", "8917"))},
+            )
         },
         channels=[
             ChannelDefinition(
@@ -148,6 +155,15 @@ def interactive_config() -> AsyncAPIConfig:
 
 
 def create_app() -> Litestar:
+    def mount(application: Litestar, prefix: str) -> asgi:
+        @asgi(prefix, is_mount=True, copy_scope=True)
+        async def handler(scope: Scope, receive: Receive, send: Send) -> None:
+            scope["root_path"] = scope.get("root_path", "") + prefix
+            scope["path"] = scope["root_path"] + scope["path"]
+            await application(scope, receive, send)
+
+        return handler
+
     routes = []
     for renderer in ("asyncapi", "scalar", "mounted/docs"):
         for version in ("3.1.0",) if renderer == "mounted/docs" else ("3.0.0", "3.1.0"):
@@ -161,16 +177,6 @@ def create_app() -> Litestar:
                 )
             plugin = AsyncAPIPlugin(selected)
             inner = Litestar([plugin.create_docs_router()])
-
-            def mount(application: Litestar, prefix: str) -> asgi:
-                @asgi(prefix, is_mount=True, copy_scope=True)
-                async def handler(scope: Scope, receive: Receive, send: Send) -> None:
-                    scope["root_path"] = scope.get("root_path", "") + prefix
-                    scope["path"] = scope["root_path"] + scope["path"]
-                    await application(scope, receive, send)
-
-                return handler
-
             routes.append(mount(inner, path.removesuffix("/docs")))
     mounted = interactive_config()
     mounted.docs = DocsConfig(path="/docs", renderer="scalar", interactive=True)

@@ -71,7 +71,7 @@ Litestar guards in `DocsConfig.guards` protect every documentation route: the UI
 --8<-- "docs/examples/mounted_docs.py"
 ```
 
-The documentation is now at `/service/asyncapi/`, and requests need the header `Authorization: demo-token`; the token check is a demonstration, not an authentication scheme. Links include router prefixes and a correctly set ASGI `root_path`, so `root_path="/gateway"` adds that prefix. Litestar 2.24 does not add a prefix of its own when the application is mounted as an arbitrary ASGI app, so such a mount must pass the full `root_path` in the scope; the plugin does not rebuild URLs from `raw_path`.
+The documentation is now at `/service/asyncapi/`, and requests need the header `Authorization: demo-token`; the token check is a demonstration, not an authentication scheme. Links include router prefixes and a correctly set ASGI `root_path`, so `root_path="/gateway"` adds that prefix. Litestar 2.25+ does not add a prefix of its own when the application is mounted as an arbitrary ASGI app, so such a mount must pass the full `root_path` in the scope; the plugin does not rebuild URLs from `raw_path`.
 
 ## Headless export
 

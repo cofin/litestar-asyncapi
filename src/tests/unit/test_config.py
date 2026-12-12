@@ -64,3 +64,41 @@ def test_docs_path_is_accepted_below_the_root() -> None:
     from litestar_asyncapi import DocsConfig
 
     assert DocsConfig(path="docs/").path == "docs/"
+
+
+def test_docs_config_rejects_invalid_renderer_reserved_assets_and_bad_refs() -> None:
+    from litestar_asyncapi import DocsConfig
+    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, JsonRenderPlugin
+    from litestar_asyncapi.spec import Reference
+
+    with pytest.raises(ValueError, match=r"Unsupported renderer 'redoc'\. Expected 'asyncapi' or 'scalar'\."):
+        DocsConfig(renderer="redoc")  # type: ignore[arg-type]
+
+    for reserved in ("/assets", "/assets/foo"):
+        with pytest.raises(ValueError, match="reserved for static documentation assets"):
+            DocsConfig(render_plugins=[JsonRenderPlugin(path=reserved)])
+
+    class assets(AsyncAPIRenderPlugin):  # noqa: N801
+        def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
+            return b""
+
+    with pytest.raises(ValueError, match=r"asyncapi:assets.*reserved"):
+        DocsConfig(render_plugins=[assets(path="/custom", media_type="text/plain")])
+
+    ref_config = AsyncAPIConfig(
+        servers={"main": {"$ref": "#/components/servers/main"}},
+        operation_traits={"op": {"$ref": "#/components/operationTraits/op"}},
+        message_traits={"msg": {"$ref": "#/components/messageTraits/msg"}},
+    )
+    assert ref_config.to_servers() == {"main": Reference(ref="#/components/servers/main")}
+    assert ref_config.to_operation_traits() == {"op": Reference(ref="#/components/operationTraits/op")}
+    assert ref_config.to_message_traits() == {"msg": Reference(ref="#/components/messageTraits/msg")}
+
+    with pytest.raises(ValueError, match="Invalid reference mapping"):
+        AsyncAPIConfig(servers={"bad": {"$ref": "#/servers/a", "host": "example.com"}}).to_servers()
+
+    with pytest.raises(ValueError, match="Invalid reference mapping"):
+        AsyncAPIConfig(operation_traits={"bad": {"$ref": 123}}).to_operation_traits()
+
+    with pytest.raises(ValueError, match="inherit_openapi_servers=True requires inherit_openapi=True"):
+        AsyncAPIConfig(inherit_openapi=False, inherit_openapi_servers=True)

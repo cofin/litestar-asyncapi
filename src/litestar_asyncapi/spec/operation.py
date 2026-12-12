@@ -6,7 +6,6 @@ from litestar_asyncapi.spec.base import BaseSchemaObject
 if TYPE_CHECKING:
     from litestar_asyncapi.spec.enums import OperationAction
     from litestar_asyncapi.spec.external_docs import ExternalDocumentation
-    from litestar_asyncapi.spec.message import Message
     from litestar_asyncapi.spec.reference import Reference
     from litestar_asyncapi.spec.reply import Reply
     from litestar_asyncapi.spec.security_scheme import SecurityScheme
@@ -59,7 +58,7 @@ class Operation(BaseSchemaObject):
     external_docs: "ExternalDocumentation | Reference | None" = None
     """Additional external documentation."""
 
-    messages: "list[Message | Reference] | None" = None
+    messages: "list[Reference] | None" = None
     """References to the channel messages the operation carries; all of them when omitted."""
     reply: "Reply | Reference | None" = None
     """Reply that the operation expects, for request and reply patterns."""

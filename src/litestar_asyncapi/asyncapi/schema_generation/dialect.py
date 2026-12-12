@@ -26,6 +26,8 @@ _UNSUPPORTED = {
     "contentSchema",
     "nullable",
 }
+_DRAFT07_URIS = frozenset({"http://json-schema.org/draft-07/schema#", "http://json-schema.org/draft-07/schema"})
+_SUPPORTED_SCHEMA_URIS = frozenset({*_DRAFT07_URIS, "https://json-schema.org/draft/2020-12/schema"})
 
 
 def _pointer(path: tuple[str, ...]) -> str:
@@ -74,17 +76,12 @@ class _Converter:
             if key in _UNSUPPORTED:
                 _fail(current, f"unsupported keyword {key}")
             if key == "$schema":
-                declared_legacy = item in {
-                    "http://json-schema.org/draft-07/schema#",
-                    "http://json-schema.org/draft-07/schema",
-                }
+                if not isinstance(item, str):
+                    _fail(current, "$schema must be a string")
+                declared_legacy = item in _DRAFT07_URIS
                 if declared_legacy != self.legacy:
                     _fail(current, "mixed schema dialects are unsupported")
-                if item not in {
-                    "http://json-schema.org/draft-07/schema#",
-                    "http://json-schema.org/draft-07/schema",
-                    "https://json-schema.org/draft/2020-12/schema",
-                }:
+                if item not in _SUPPORTED_SCHEMA_URIS:
                     _fail(current, f"unsupported schema dialect {item!r}")
                 continue
             if key == "discriminator" and isinstance(item, Mapping):
@@ -215,10 +212,10 @@ def to_asyncapi_schema(value: Mapping[str, Any] | bool) -> dict[str, Any] | bool
         ImproperlyConfiguredException: If a keyword cannot preserve its meaning
             in Draft07, or a schema position has an invalid shape.
     """
-    legacy = isinstance(value, Mapping) and value.get("$schema") in {
-        "http://json-schema.org/draft-07/schema#",
-        "http://json-schema.org/draft-07/schema",
-    }
+    schema_uri = value.get("$schema") if isinstance(value, Mapping) else None
+    if isinstance(value, Mapping) and "$schema" in value and not isinstance(schema_uri, str):
+        _fail(("$schema",), "$schema must be a string")
+    legacy = isinstance(schema_uri, str) and schema_uri in _DRAFT07_URIS
     converter = _Converter(legacy=legacy)
     converted = converter.convert(value, (), ())
     converter.rewrite_references()

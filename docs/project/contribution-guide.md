@@ -22,7 +22,7 @@ We use `uv` for dependency, virtual environment, and tool execution management.
 3. **Install git hooks (powered by prek)**:
 
     ```bash
-    uvx prek install
+    uv run --locked prek install
     ```
 
 ## Development workflow
@@ -37,7 +37,7 @@ We use `uv` for dependency, virtual environment, and tool execution management.
 3. **Run quality gates**:
 
     ```bash
-    make lint          # Runs prek hooks, mypy, pyright, slotscheck, zizmor and PEP 723 checks
+    make lint          # Runs prek hooks, mypy, pyright, slotscheck, zizmor --strict-collection, PEP 723, and scan-docstrings checks
     make test          # Run test suite, including every docs example
     make docs          # Build the documentation site and verify its links and redirects
     ```
@@ -60,11 +60,12 @@ We use `uv` for dependency, virtual environment, and tool execution management.
 
 Every PR must pass our CI matrix before merge:
 
+- **quality job (`prek`, `mypy`, `pyright`, `slotscheck`, `validate-pep723`, `scan-docstrings`, `zizmor`)**: Single consolidated CI job running with `uv sync --frozen --all-groups` and cached `~/.cache/prek` environments.
 - **prek / ruff**: Formatting and linting according to Litestar preview rules.
-- **mypy & pyright**: Strict type verification scoped to `src/litestar_asyncapi`.
-- **slotscheck**: Validation of slotted library classes, with narrow exclusions for adapters inheriting native unslotted Litestar render classes.
-- **zizmor**: GitHub Actions workflow security static analysis.
-- **pytest**: 100% passing tests across supported Python versions, including every runnable docs example.
+- **mypy & pyright**: `mypy` runs in `strict` mode and `pyright` runs in `standard` mode, both scoped to `src/litestar_asyncapi`.
+- **slotscheck**: Validation of slotted library classes, with a single narrow exclusion for `AsyncAPIUIRenderPlugin` (which inherits Litestar's native unslotted render base).
+- **zizmor & CodeQL**: GitHub Actions workflow security static analysis (`zizmor --strict-collection .github/workflows`) plus CodeQL scanning for Python and JavaScript/TypeScript.
+- **pytest**: 100% passing tests across supported Python versions (against `litestar>=2.25.0`), including every runnable docs example.
 - **docs**: A Zensical build with zero warnings, resolving internal links, anchors and legacy redirects, plus an external link check.
 
 ## Documentation
@@ -87,7 +88,7 @@ and native targets:
 ```bash
 nvm use
 npm ci
-make js-test validate-asyncapi browser-test
+make js-typecheck js-test validate-asyncapi browser-test
 make build
 make installed-test PYTHON_VERSION=3.12
 make browser-test-installed

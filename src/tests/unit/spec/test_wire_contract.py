@@ -132,3 +132,18 @@ def test_prefix_items_reject_ambiguous_tuple_keywords() -> None:
         Schema(prefix_items=pair, items=Schema(type=SchemaType.STRING), additional_items=False).to_schema()
     with pytest.raises(ValueError, match="items must be a single schema when prefixItems is present"):
         Schema(prefix_items=pair, items=[Schema(type=SchemaType.STRING)]).to_schema()
+
+
+def test_extensions_regex_unset_and_none_safety() -> None:
+    from litestar_asyncapi.spec import Message
+    from litestar_asyncapi.spec.base import UNSET
+
+    assert Message(extensions=None).to_schema() == {}  # type: ignore[arg-type]
+    assert Message(extensions={"x-valid.key_1-a": 1, "x-omitted": UNSET}).to_schema() == {"x-valid.key_1-a": 1}
+
+    for invalid_key in ("x-", "x-foo bar", "x-a/b"):
+        with pytest.raises(ValueError, match="Invalid specification extension"):
+            Message(extensions={invalid_key: 1}).to_schema()
+
+    with pytest.raises(ValueError, match="Invalid specification extension"):
+        Message(extensions={"x-bad key": UNSET}).to_schema()

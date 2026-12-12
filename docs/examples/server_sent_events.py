@@ -11,6 +11,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
 from litestar import Litestar, get
+from litestar.params import FromPath
 from litestar.response import ServerSentEvent
 from litestar.serialization import encode_json
 
@@ -34,7 +35,7 @@ async def price_updates(symbol: str) -> AsyncGenerator[str, None]:
 
 @asyncapi_message(action="send", payload=Price, name="price", summary="Latest price for a symbol")
 @get("/prices/{symbol:str}")
-async def prices(symbol: str) -> ServerSentEvent:
+async def prices(symbol: FromPath[str]) -> ServerSentEvent:
     return ServerSentEvent(price_updates(symbol))
 
 

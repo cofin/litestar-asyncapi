@@ -118,25 +118,31 @@ def inherited_security_schemes(openapi: "OpenAPIConfig | None") -> dict[str, Sec
     Returns:
         Converted schemes keyed by their OpenAPI name.
     """
-    if openapi is None:
+    if openapi is None or openapi.components is None:
         return {}
     components = openapi.components if isinstance(openapi.components, list) else [openapi.components]
     schemes: dict[str, Any] = {}
     for component in components:
-        schemes.update(component.security_schemes or {})
+        if component is not None:
+            schemes.update(component.security_schemes or {})
     converted = {name: _security_scheme(name, scheme) for name, scheme in schemes.items()}
     return {name: scheme for name, scheme in converted.items() if scheme is not None}
 
 
 def _security_scheme(name: str, scheme: object) -> SecurityScheme | None:
-    if isinstance(scheme, OpenAPISecurityScheme) and (fields := _security_scheme_fields(name, scheme)) is not None:
-        return SecurityScheme(description=scheme.description, **fields)
+    if isinstance(scheme, OpenAPISecurityScheme):
+        fields, warned = _security_scheme_fields(name, scheme)
+        if fields is not None:
+            return SecurityScheme(description=scheme.description, **fields)
+        if warned:
+            return None
     warnings.warn(f"Skipping OpenAPI security scheme {name!r}: AsyncAPI cannot express it", UserWarning, stacklevel=2)
     return None
 
 
-def _security_scheme_fields(name: str, scheme: OpenAPISecurityScheme) -> dict[str, Any] | None:
+def _security_scheme_fields(name: str, scheme: OpenAPISecurityScheme) -> tuple[dict[str, Any] | None, bool]:
     fields: dict[str, Any] | None = None
+    warned = False
     if scheme.type == "http" and scheme.scheme:
         http_scheme = scheme.scheme.lower()
         fields = {"type": SecuritySchemeType.HTTP, "scheme": http_scheme}
@@ -149,23 +155,35 @@ def _security_scheme_fields(name: str, scheme: OpenAPISecurityScheme) -> dict[st
     elif scheme.type == "mutualTLS":
         fields = {"type": SecuritySchemeType.X509}
     elif scheme.type == "oauth2" and scheme.flows is not None:
-        flows = _oauth_flows(name, scheme.flows)
+        flows, warned = _oauth_flows(name, scheme.flows)
         fields = {"type": SecuritySchemeType.OAUTH2, "flows": flows} if flows else None
-    return fields
+    return fields, warned
 
 
-def _oauth_flows(name: str, flows: OAuthFlows) -> dict[str, Any]:
+def _oauth_flows(name: str, flows: OAuthFlows) -> tuple[dict[str, Any], bool]:
     converted: dict[str, Any] = {}
-    for attribute, key in (
-        ("implicit", "implicit"),
-        ("password", "password"),
-        ("client_credentials", "clientCredentials"),
-        ("authorization_code", "authorizationCode"),
-    ):
+    warned = False
+    required_by_flow: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+        ("implicit", "implicit", ("authorizationUrl",)),
+        ("password", "password", ("tokenUrl",)),
+        ("client_credentials", "clientCredentials", ("tokenUrl",)),
+        ("authorization_code", "authorizationCode", ("authorizationUrl", "tokenUrl")),
+    )
+    for attribute, key, required_urls in required_by_flow:
         flow: OAuthFlow | None = getattr(flows, attribute)
         if flow is None:
             continue
         urls = {"authorizationUrl": flow.authorization_url, "tokenUrl": flow.token_url, "refreshUrl": flow.refresh_url}
+        missing = [field for field in required_urls if not urls[field]]
+        if missing:
+            warnings.warn(
+                f"Skipping OpenAPI security scheme {name!r} OAuth flow {attribute!r}: "
+                f"missing required {', '.join(missing)}",
+                UserWarning,
+                stacklevel=2,
+            )
+            warned = True
+            continue
         if any(url is not None and not _is_absolute(url) for url in urls.values()):
             warnings.warn(
                 f"Skipping OpenAPI security scheme {name!r} OAuth flow {attribute!r}: AsyncAPI requires absolute URLs, "
@@ -173,12 +191,13 @@ def _oauth_flows(name: str, flows: OAuthFlows) -> dict[str, Any]:
                 UserWarning,
                 stacklevel=2,
             )
+            warned = True
             continue
         converted[key] = {
             **{field: url for field, url in urls.items() if url is not None},
             "availableScopes": dict(flow.scopes or {}),
         }
-    return converted
+    return converted, warned
 
 
 def _is_absolute(url: str) -> bool:

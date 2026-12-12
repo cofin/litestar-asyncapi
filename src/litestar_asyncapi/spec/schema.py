@@ -25,16 +25,18 @@ class Schema(BaseSchemaObject):
     format: "SchemaFormat | str | None" = None
     """Format hint for the value, such as ``date-time`` or ``uuid``."""
 
-    properties: "dict[str, Schema | Reference] | None" = None
+    properties: "dict[str, Schema | Reference | bool | dict[str, Any]] | None" = None
     """Schemas of object properties, keyed by property name."""
     required: list[str] | None = None
     """Names of properties that must be present."""
-    additional_properties: "bool | Schema | Reference | None" = None
+    additional_properties: "Schema | Reference | bool | dict[str, Any] | None" = None
     """Schema for properties not listed in ``properties``, or whether they are allowed."""
 
-    items: "Schema | Reference | list[Schema | Reference] | None" = None
+    items: "Schema | Reference | bool | dict[str, Any] | list[Schema | Reference | bool | dict[str, Any]] | None" = None
     """Schema of every array item, or a positional list of item schemas."""
-    prefix_items: "list[Schema | Reference] | None" = field(default=None, metadata={"alias": "prefixItems"})
+    prefix_items: "list[Schema | Reference | bool | dict[str, Any]] | None" = field(
+        default=None, metadata={"alias": "prefixItems"}
+    )
     """Positional item schemas for tuples, serialized as a Draft07 ``items`` array."""
     min_items: int | None = None
     """Minimum array length."""
@@ -66,13 +68,13 @@ class Schema(BaseSchemaObject):
     const: Any = field(default=UNSET, metadata={"nullable": True})
     """Single allowed value; ``None`` is emitted as ``null`` and an unset value is omitted."""
 
-    one_of: "list[Schema | Reference] | None" = None
+    one_of: "list[Schema | Reference | bool | dict[str, Any]] | None" = None
     """Schemas of which exactly one must match."""
-    any_of: "list[Schema | Reference] | None" = None
+    any_of: "list[Schema | Reference | bool | dict[str, Any]] | None" = None
     """Schemas of which at least one must match."""
-    all_of: "list[Schema | Reference] | None" = None
+    all_of: "list[Schema | Reference | bool | dict[str, Any]] | None" = None
     """Schemas that must all match."""
-    not_: "Schema | Reference | None" = field(default=None, metadata={"alias": "not"})
+    not_: "Schema | Reference | bool | dict[str, Any] | None" = field(default=None, metadata={"alias": "not"})
     """Schema that must not match, serialized as ``not``."""
 
     default: Any = field(default=UNSET, metadata={"nullable": True})

@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from litestar.exceptions import ImproperlyConfiguredException
+
 from litestar_asyncapi.spec import (
     CorrelationId,
     MessageTrait,
@@ -83,6 +85,9 @@ class MessageDefinition:
     extensions: dict[str, Any] = field(default_factory=dict)
     """Specification extensions; every key must start with ``x-``."""
 
+    def __post_init__(self) -> None:
+        _reject_bare_name("traits", self.traits)
+
 
 def _reject_bare_name(field: str, value: object) -> None:
     if isinstance(value, str):
@@ -134,13 +139,23 @@ class OperationDefinition:
 
     def __post_init__(self) -> None:
         _reject_bare_name("security", self.security)
+        _reject_bare_name("traits", self.traits)
         action = self.action.strip().lower()
         if action not in {item.value for item in OperationAction}:
             detail = f"Invalid action {self.action!r}. Expected 'send' or 'receive'."
             raise ValueError(detail)
         self.action = OperationAction(action)
-        names: set[str | None] = set()
-        for message in self.messages or []:
+        msg_list = self.messages or []
+        if len(msg_list) > 1 and any(message.name is None for message in msg_list):
+            detail = (
+                f"Ambiguous unnamed AsyncAPI message in operation {self.operation_id or self.action.value!r}: "
+                "assign explicit message names"
+            )
+            raise ImproperlyConfiguredException(detail)
+        names: set[str] = set()
+        for message in msg_list:
+            if message.name is None:
+                continue
             if message.name in names:
                 detail = f"Conflicting message declarations for {message.name!r} in operation {self.operation_id or self.action.value!r}"
                 raise ValueError(detail)

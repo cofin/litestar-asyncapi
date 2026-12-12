@@ -5,7 +5,6 @@ import pytest
 
 from litestar_asyncapi import AsyncAPIConfig
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.spec import OperationAction
 
 if TYPE_CHECKING:
@@ -36,12 +35,9 @@ def test_websocket_extraction_across_handler_variants() -> None:
             yield Payload(value=1)
 
     app = Litestar(route_handlers=[plain, listener, stream])
-    gen = AsyncAPISchemaGenerator()
 
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        channels = extract_websocket_channels(
-            app, schema_generator=gen, config=AsyncAPIConfig(include_raw_websocket_routes=True)
-        )
+        channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
     by_address = {c.address: c for c in channels}
     assert set(by_address) == {"/plain", "/listen/{room}", "/stream"}
 
@@ -66,12 +62,9 @@ def test_websocket_routes_discovered_from_nested_router() -> None:
 
     router = Router(path="/api", route_handlers=[nested])
     app = Litestar(route_handlers=[router])
-    gen = AsyncAPISchemaGenerator()
 
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        channels = extract_websocket_channels(
-            app, schema_generator=gen, config=AsyncAPIConfig(include_raw_websocket_routes=True)
-        )
+        channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
     assert {c.address for c in channels} == {"/api/nested"}
 
 
@@ -85,12 +78,9 @@ def test_websocket_routes_discovered_from_deeply_nested_router() -> None:
     inner = Router(path="/inner", route_handlers=[deep])
     outer = Router(path="/outer", route_handlers=[inner])
     app = Litestar(route_handlers=[outer])
-    gen = AsyncAPISchemaGenerator()
 
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        channels = extract_websocket_channels(
-            app, schema_generator=gen, config=AsyncAPIConfig(include_raw_websocket_routes=True)
-        )
+        channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
     assert {c.address for c in channels} == {"/outer/inner/deep"}
 
 
@@ -334,7 +324,7 @@ def test_handler_include_in_schema_false_excludes_raw_socket() -> None:
         return None
 
     app = Litestar(route_handlers=[included_handler, excluded_handler])
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator())
+    channels = extract_websocket_channels(app)
     assert {channel.address for channel in channels} == {"/included"}
 
 
@@ -369,7 +359,7 @@ def test_discovered_channels_carry_transport_markers() -> None:
     assert channels["/live/metrics"]["x-litestar-source"] == "websocket"
     assert channels["/live/metrics"]["bindings"] == {"ws": {}}
     assert channels["/ws/news"]["x-litestar-source"] == "channels"
-    assert channels["/ws/news"]["bindings"] == {}
+    assert "bindings" not in channels["/ws/news"]
     assert channels["audit"]["description"] == "Audit trail"
     assert channels["audit"]["x-retention"] == "7d"
     assert "x-litestar-source" not in channels["audit"]
@@ -378,6 +368,7 @@ def test_discovered_channels_carry_transport_markers() -> None:
 
 def test_server_sent_event_routes_become_send_channels() -> None:
     from litestar import Litestar, Router, get, websocket_listener
+    from litestar.params import FromPath
     from litestar.response import ServerSentEvent
 
     from litestar_asyncapi import asyncapi_message
@@ -394,7 +385,7 @@ def test_server_sent_event_routes_become_send_channels() -> None:
 
     @asyncapi_message(action="send", payload=Tick, name="tick", content_type="application/json")
     @get("/ticks/{symbol:str}", summary="HTTP summary", description="HTTP description", operation_id="httpTicks")
-    async def ticks(symbol: str) -> ServerSentEvent:
+    async def ticks(symbol: FromPath[str]) -> ServerSentEvent:
         return ServerSentEvent(iter([symbol]))
 
     @get("/feed")

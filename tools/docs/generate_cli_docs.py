@@ -27,7 +27,17 @@ EXAMPLES = {
 
 def has_default(value: object) -> bool:
     """Return whether an option default should be shown, which excludes Click's unset sentinel."""
-    return value is not None and type(value).__name__ != "Sentinel"
+    if value is None or type(value).__name__ == "Sentinel":
+        return False
+    core_unset = getattr(click.core, "UNSET", None)
+    utils_unset = getattr(getattr(click, "_utils", None), "UNSET", None)
+    return not ((core_unset is not None and value is core_unset) or (utils_unset is not None and value is utils_unset))
+
+
+def escape_table_cell(text: str) -> str:
+    """Escape pipes and collapse newlines so values remain valid inside Markdown table cells."""
+    normalized = " ".join(part.strip() for part in text.replace("\r\n", "\n").splitlines() if part.strip())
+    return normalized.replace("|", "\\|")
 
 
 def describe_type(option: click.Option) -> str:
@@ -47,9 +57,15 @@ def option_rows(command: click.Command) -> list[str]:
     for parameter in command.params:
         if not isinstance(parameter, click.Option) or "--help" in parameter.opts:
             continue
-        default = f"`{parameter.default}`" if has_default(parameter.default) and not parameter.is_flag else ""
+        default = (
+            f"`{escape_table_cell(str(parameter.default))}`"
+            if has_default(parameter.default) and not parameter.is_flag
+            else ""
+        )
         names = ", ".join(f"`{name}`" for name in parameter.opts)
-        rows.append(f"| {names} | {describe_type(parameter)} | {default} | {parameter.help or ''} |")
+        value_type = escape_table_cell(describe_type(parameter))
+        description = escape_table_cell(parameter.help or "")
+        rows.append(f"| {names} | {value_type} | {default} | {description} |")
     return rows
 
 

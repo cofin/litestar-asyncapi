@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from litestar import Litestar, get, websocket_listener
 from litestar.channels import ChannelsPlugin
 from litestar.channels.backends.memory import MemoryChannelsBackend
+from litestar.di import NamedDependency
 from litestar.response import ServerSentEvent
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin
@@ -37,7 +38,7 @@ async def order_stream(channels: ChannelsPlugin) -> AsyncGenerator[bytes, None]:
 
 
 @get("/orders/events")
-async def order_events(channels: ChannelsPlugin) -> ServerSentEvent:
+async def order_events(channels: NamedDependency[ChannelsPlugin]) -> ServerSentEvent:
     return ServerSentEvent(order_stream(channels))
 
 

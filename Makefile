@@ -10,7 +10,7 @@ SHELL := /bin/bash
 .EXPORT_ALL_VARIABLES:
 MAKEFLAGS += --no-print-directory
 PYTHON_VERSION ?= 3.11
-UV_SYNC_ARGS ?= --all-extras --dev
+UV_SYNC_ARGS ?= --all-groups
 
 -include Makefile.local
 
@@ -56,7 +56,7 @@ install: destroy clean                              ## Install all locked develo
 .PHONY: destroy
 destroy:                                            ## Destroy virtual environment and clean caches
 	@echo "${INFO} Destroying virtual environment... 🗑️"
-	@uvx prek clean >/dev/null 2>&1 || true
+	@if [ -x .venv/bin/prek ]; then .venv/bin/prek clean >/dev/null 2>&1 || true; fi
 	@rm -rf .venv
 	@echo "${OK} Virtual environment destroyed 🗑️"
 
@@ -69,7 +69,7 @@ upgrade:                                            ## Upgrade all dependencies 
 	@echo "${INFO} Updating all dependencies... 🔄"
 	@uv lock --upgrade
 	@echo "${OK} Dependencies updated 🔄"
-	@uvx prek autoupdate --cooldown-days 7
+	@uv run --locked prek autoupdate --cooldown-days 7
 	@echo "${OK} Updated prek hooks (7-day cooldown) 🔄"
 	@uv lock >/dev/null 2>&1
 
@@ -86,6 +86,7 @@ lock:                                               ## Rebuild lockfiles from sc
 .PHONY: build
 build: js-build                                    ## Build the project
 	@echo "${INFO} Building package... 📦"
+	@rm -rf dist
 	@uv build
 	@uv run python tools/frontend/tests/distribution.py
 	@echo "${OK} Package build complete 📦"
@@ -97,11 +98,11 @@ release:                                           ## Bump version and create re
 		exit 1; \
 	fi
 	@echo "${INFO} Preparing for release... 📦"
-	@make docs
-	@make clean
-	@make build
 	@uv run bump-my-version bump $(bump)
 	@uv lock --upgrade-package litestar-asyncapi >/dev/null 2>&1
+	@make clean
+	@make docs
+	@make build
 	@echo "${OK} Release complete 🎉"
 
 .PHONY: pre-release
@@ -118,10 +119,10 @@ pre-release:                                       ## Start a pre-release: make 
 		exit 1; \
 	fi
 	@echo "${INFO} Preparing pre-release $(version)... 🧪"
-	@make clean
-	@make build
 	@uv run bump-my-version bump --new-version $(version) pre
 	@uv lock --upgrade-package litestar-asyncapi >/dev/null 2>&1
+	@make clean
+	@make build
 	@echo "${OK} Pre-release $(version) complete 🧪"
 	@echo ""
 	@echo "${INFO} Next steps:"
@@ -133,7 +134,7 @@ pre-release:                                       ## Start a pre-release: make 
 # Documentation
 # =============================================================================
 
-DOCS_RUN = uv run --frozen
+DOCS_RUN ?= uv run --frozen
 
 .PHONY: docs
 docs:                                             ## Build, redirect and verify the documentation site
@@ -242,16 +243,14 @@ type-check: mypy pyright                           ## Run all type checking
 # Linting and Formatting
 # -----------------------------------------------------------------------------
 
-WORKING_TREE_FILES = $$(git ls-files --cached --others --exclude-standard 2>/dev/null)
-
 .PHONY: prek
 prek:                                               ## Run prek hooks
 	@echo "${INFO} Running prek checks... 🔍"
-	@files="${WORKING_TREE_FILES}"; \
-	if [ -n "$$files" ]; then \
-		uvx prek run --show-diff-on-failure --color=always --files $$files; \
+	@mapfile -d '' files < <(git ls-files -z --cached --others --exclude-standard 2>/dev/null); \
+	if [ "$${#files[@]}" -gt 0 ]; then \
+		uv run --locked prek run --show-diff-on-failure --color=always --files "$${files[@]}"; \
 	else \
-		uvx prek run --show-diff-on-failure --color=always --all-files; \
+		uv run --locked prek run --show-diff-on-failure --color=always --all-files; \
 	fi
 	@echo "${OK} prek checks passed ✨"
 
@@ -259,7 +258,7 @@ prek:                                               ## Run prek hooks
 zizmor:                                             ## Run zizmor workflow security scanner
 	@echo "${INFO} Running zizmor workflow security checks... 🛡️"
 	@if [ -d ".github/workflows" ]; then \
-		uvx zizmor .github/workflows; \
+		uv run --locked zizmor --strict-collection .github/workflows; \
 	else \
 		echo "${WARN} No .github/workflows directory found"; \
 	fi
@@ -304,7 +303,10 @@ export-asyncapi-fixture:                           ## Export application contrac
 	@uv run litestar --app-dir src --app tests.fixtures.apps.openapi:app_3_0 asyncapi export --output src/tests/fixtures/asyncapi/openapi-3.0.0.json --overwrite
 	@uv run litestar --app-dir src --app tests.fixtures.apps.openapi:app_3_1 asyncapi export --output src/tests/fixtures/asyncapi/openapi-3.1.0.json --overwrite
 
-.PHONY: js-build js-test browser-test
+.PHONY: js-typecheck js-build js-test browser-test
+js-typecheck:                                      ## Type-check frontend TypeScript sources
+	@npm run typecheck
+
 js-build:                                          ## Build packaged browser assets
 	@npm run build
 
@@ -323,20 +325,29 @@ js-install:                                        ## Install the exact frontend
 
 installed-test:                                    ## Test a built wheel outside the checkout on PYTHON_VERSION
 	@set -eu; \
-	wheel="$$(realpath "$(WHEEL)")"; \
+	case "$(LITESTAR_BOUNDARY)" in \
+		minimum|latest) ;; \
+		*) echo "${ERROR} Unknown LITESTAR_BOUNDARY: $(LITESTAR_BOUNDARY) (expected minimum or latest)" >&2; exit 1 ;; \
+	esac; \
+	set -- $(WHEEL); \
+	if [ "$$#" -ne 1 ] || [ ! -f "$$1" ]; then \
+		echo "${ERROR} Expected exactly one wheel file, got: $(WHEEL)" >&2; \
+		exit 1; \
+	fi; \
+	wheel="$$(realpath "$$1")"; \
 	workdir="$$(mktemp -d)"; \
 	trap 'rm -rf "$$workdir"' EXIT; \
 	cp -R src/tests "$$workdir/tests"; \
 	cp pyproject.toml "$$workdir/pyproject.toml"; \
 	uv export --frozen --only-group tests --no-emit-project --no-hashes --output-file "$$workdir/requirements.txt" >/dev/null; \
 	uv venv --python "$(PYTHON_VERSION)" "$$workdir/.venv"; \
-	framework='litestar==2.24.0'; \
-	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then framework='litestar>=2.24,<3'; fi; \
+	framework='litestar==2.25.0'; \
+	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then framework='litestar>=2.25.0,<3'; fi; \
 	uv pip install --python "$$workdir/.venv/bin/python" "$$wheel" "$$framework"; \
 	(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -c 'import sys; from pathlib import Path; from importlib.metadata import version; import litestar_asyncapi; from litestar import Litestar; from litestar_asyncapi import AsyncAPIPlugin; assert Path(litestar_asyncapi.__file__).is_relative_to(sys.prefix); plugin = AsyncAPIPlugin(); assert plugin.get_asyncapi_schema(Litestar(plugins=[plugin]))["asyncapi"] == "3.1.0"; print("Minimal installed wheel:", sys.version, "Litestar", version("litestar"), litestar_asyncapi.__file__)'); \
 	uv pip install --python "$$workdir/.venv/bin/python" -r "$$workdir/requirements.txt" "$$wheel"; \
-	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then uv pip install --python "$$workdir/.venv/bin/python" --upgrade 'litestar[standard,attrs,pydantic]>=2.24'; else uv pip install --python "$$workdir/.venv/bin/python" 'litestar[standard,attrs,pydantic]==2.24.0'; fi; \
-	"$$workdir/.venv/bin/python" -c 'import sys; from importlib.metadata import version; resolved = version("litestar"); assert sys.argv[1] != "minimum" or resolved == "2.24.0"; print("Full test dependency boundary:", sys.argv[1], resolved)' "$(LITESTAR_BOUNDARY)"; \
+	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then uv pip install --python "$$workdir/.venv/bin/python" --upgrade 'litestar[standard,attrs,pydantic,jwt]>=2.25.0,<3'; else uv pip install --python "$$workdir/.venv/bin/python" 'litestar[standard,attrs,pydantic,jwt]==2.25.0'; fi; \
+	"$$workdir/.venv/bin/python" -c 'import sys; from importlib.metadata import version; resolved = version("litestar"); assert sys.argv[1] != "minimum" or resolved == "2.25.0"; print("Full test dependency boundary:", sys.argv[1], resolved)' "$(LITESTAR_BOUNDARY)"; \
 	(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -m pytest tests --no-cov -q)
 
 browser-test-installed:                            ## Open the built wheel in a real browser outside the checkout

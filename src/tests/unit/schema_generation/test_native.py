@@ -470,9 +470,9 @@ def test_explicit_schema_extra_null_preserves_presence(keyword: str) -> None:
 
 
 def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None:
-    from typing import Any, Literal
+    from typing import Literal
 
-    from litestar import Litestar, websocket, websocket_listener
+    from litestar import Litestar, WebSocket, websocket, websocket_listener
 
     from litestar_asyncapi import AsyncAPIConfig, asyncapi_message, asyncapi_operation
     from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
@@ -484,7 +484,7 @@ def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None
     @asyncapi_operation(action="receive")
     @asyncapi_message(action="receive", payload=Literal[1] | None)
     @websocket("/decorated")
-    async def decorated(socket: Any) -> None:
+    async def decorated(socket: WebSocket) -> None:
         return None
 
     app = Litestar([listener, decorated])
@@ -498,6 +498,7 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
     from dataclasses import make_dataclass
 
     from litestar import Litestar, post, websocket_listener
+    from litestar.params import JSONBody
     from pydantic import BaseModel
 
     from litestar_asyncapi import AsyncAPIPlugin
@@ -516,7 +517,7 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
     namespace = {"Order": order}
 
     @post("/orders", signature_namespace=namespace)
-    async def create(data: order) -> order:  # type: ignore[valid-type]
+    async def create(data: JSONBody[order]) -> order:  # type: ignore[valid-type]
         return data
 
     @websocket_listener("/orders", signature_namespace=namespace)
@@ -529,3 +530,90 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
 
     assert set(plugin.get_asyncapi_schema(app)["components"]["schemas"]) == set(openapi_components)
     assert len(openapi_components) == 6
+
+
+def test_native_projection_aligns_in_and_not_and_evaluates_exclude_once() -> None:
+    from dataclasses import dataclass
+
+    from litestar.enums import ParamType
+    from litestar.openapi.spec import Parameter, Schema
+
+    from litestar_asyncapi._compat import normalize_native_schema
+
+    calls = 0
+
+    @dataclass
+    class CountingSchema(Schema):
+        internal: str = "secret"
+
+        @property
+        def _exclude_fields(self):
+            nonlocal calls
+            calls += 1
+            return {"internal"}
+
+    param = Parameter(name="q", param_in=ParamType.QUERY)
+    assert normalize_native_schema(param)["in"] == "query"
+    assert normalize_native_schema(Schema(schema_not=Schema())) == {"not": {}}
+    assert normalize_native_schema(CountingSchema(type="string")) == {"type": "string"}
+    assert calls == 1
+
+
+def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
+    import inspect
+
+    from litestar import Litestar
+    from litestar.channels import ChannelsPlugin
+    from litestar.channels.backends.memory import MemoryChannelsBackend
+
+    from litestar_asyncapi._compat import iter_channels_plugins
+    from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
+
+    assert "schema_registry" not in inspect.getsource(schema_module)
+    first = ChannelsPlugin(MemoryChannelsBackend(), channels=["first"])
+    second = ChannelsPlugin(MemoryChannelsBackend(), channels=["second"])
+    app = Litestar([], plugins=[first, second])
+    assert iter_channels_plugins(app) == (first, second)
+
+
+def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cache() -> None:
+    from typing import Annotated
+
+    from litestar.params import Parameter
+
+    from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references, _default_app
+
+    class Row(msgspec.Struct, array_like=True):
+        code: int
+        label: str
+
+    class Holder(msgspec.Struct):
+        first: Row
+        second: Row
+        opt_ge_le: Annotated[int | None, Parameter(ge=0, le=0)] = None
+        opt_gt_lt: Annotated[float | None, Parameter(gt=0, lt=0)] = None
+
+    gen = AsyncAPISchemaGenerator()
+    holder_schema = gen.generate(Holder)
+    assert isinstance(holder_schema, dict)
+    components = gen.components()
+
+    row_key = next(name for name in components if name.endswith("Row"))
+    assert components[row_key]["items"] == [{"type": "integer"}, {"type": "string"}]
+    holder_key = next(name for name in components if name.endswith("Holder"))
+    holder_props = components[holder_key]["properties"]
+    assert holder_props["opt_ge_le"]["minimum"] == 0
+    assert holder_props["opt_ge_le"]["maximum"] == 0
+    assert holder_props["opt_gt_lt"]["exclusiveMinimum"] == 0
+    assert holder_props["opt_gt_lt"]["exclusiveMaximum"] == 0
+
+    row_field = FieldDefinition.from_annotation(Row)
+    registered_row = gen._creator.schema_registry.from_reference(
+        gen._creator.schema_registry.get_reference_for_field_definition(row_field)  # type: ignore[arg-type]
+    )
+    assert len(registered_row.references) == 3
+
+    assert _component_references({"$ref": "#/components/schemas/a~1b~0c%20d"}) == {"a/b~c d"}
+    second_gen = AsyncAPISchemaGenerator()
+    assert _default_app() is gen._app is second_gen._app
+    assert gen._creator is not second_gen._creator

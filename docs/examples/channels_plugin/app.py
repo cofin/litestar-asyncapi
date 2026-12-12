@@ -8,18 +8,17 @@
 # litestar-asyncapi = { path = "../../.." }
 # ///
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from litestar import Litestar, post, websocket_listener
+from litestar import Litestar, WebSocket, post, websocket_listener
 from litestar.channels.backends.memory import MemoryChannelsBackend
 from litestar.channels.plugin import ChannelsPlugin
+from litestar.di import NamedDependency
 from litestar.dto import DataclassDTO
+from litestar.params import FromPath, JSONBody
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
 from litestar_asyncapi.spec import Server
-
-if TYPE_CHECKING:
-    from litestar import WebSocket
 
 __all__ = ("EchoPayload", "PublishPayload", "echo", "publish_message")
 
@@ -35,12 +34,14 @@ class PublishPayload:
 
 
 @websocket_listener("/ws/echo", dto=DataclassDTO[EchoPayload], signature_namespace={"EchoPayload": EchoPayload})
-async def echo(socket: "WebSocket[Any, Any, Any]", data: EchoPayload) -> EchoPayload:
+async def echo(socket: WebSocket[Any, Any, Any], data: EchoPayload) -> EchoPayload:
     return data
 
 
 @post("/publish/{channel:str}")
-async def publish_message(channel: str, data: PublishPayload, channels: ChannelsPlugin) -> dict[str, str]:
+async def publish_message(
+    channel: FromPath[str], data: JSONBody[PublishPayload], channels: NamedDependency[ChannelsPlugin]
+) -> dict[str, str]:
     """Publish a message to a channel.
 
     Args:

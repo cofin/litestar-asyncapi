@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.openapi.plugins import JsonRenderPlugin, YamlRenderPlugin
-from litestar.serialization import decode_json, encode_json
+from litestar.serialization import decode_json
+
+from litestar_asyncapi.asyncapi.serialization import encode_document_json
 
 if TYPE_CHECKING:
     from litestar import Request
@@ -25,6 +27,11 @@ def renderer_name(plugin: "OpenAPIRenderPlugin") -> str:
         return "asyncapi:json"
     if isinstance(plugin, YamlRenderPlugin):
         return "asyncapi:yaml"
+    if getattr(plugin, "role", None) == "documentation" and (ui_renderer := getattr(plugin, "renderer", None)) in {
+        "asyncapi",
+        "scalar",
+    }:
+        return "asyncapi:scalar" if ui_renderer == "scalar" else "asyncapi:ui"
     return f"asyncapi:{type(plugin).__name__}"
 
 
@@ -55,7 +62,7 @@ def bootstrap_html(request: "Request[Any, Any, Any]", *, entry: str, options: di
     if entry in {"react", "scalar"}:
         try:
             manifest = _read_manifest(asset_directory() / "ui" / "manifest.json")
-            selected = manifest.get(f"tools/frontend/{entry}.ts") or manifest[f"frontend/{entry}.ts"]
+            selected = manifest[f"tools/frontend/{entry}.ts"]
             config["entryUrl"] = request.url_for(names["assets"], file_path="ui/" + selected["file"])
             pending = [selected]
             visited: set[str] = set()
@@ -73,7 +80,11 @@ def bootstrap_html(request: "Request[Any, Any, Any]", *, entry: str, options: di
             )
         except (OSError, KeyError, ValueError):
             styles = '<p role="alert">Packaged documentation assets are missing. Use the JSON download.</p>'
-    encoded = encode_json(config).decode("utf-8").replace("<", "\\u003c")
+    encoded = (
+        encode_document_json(config, request.route_handler.resolve_type_encoders())
+        .decode("utf-8")
+        .replace("<", "\\u003c")
+    )
     source = html.escape(request.url_for(names["assets"], file_path="bootstrap.js"), quote=True)
     navigation = " ".join(
         f'<a href="{html.escape(url, quote=True)}">{html.escape(label.upper())}</a>' for label, url in links.items()

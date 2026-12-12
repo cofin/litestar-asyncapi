@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.response import ServerSentEvent
-from litestar.routes import HTTPRoute, WebSocketRoute
+from litestar.routes import HTTPRoute
 
 from litestar_asyncapi.asyncapi.datastructures import (
     DiscoveredChannel,
@@ -10,15 +10,21 @@ from litestar_asyncapi.asyncapi.datastructures import (
     DiscoverySource,
     MessageDefinition,
 )
-from litestar_asyncapi.asyncapi.extractors.websocket import _apply_decorator_overrides, _path_parameters_to_parameters
+from litestar_asyncapi.asyncapi.extractors.channels import extract_channels_plugin_channels
+from litestar_asyncapi.asyncapi.extractors.websocket import (
+    _apply_decorator_overrides,
+    _path_parameters_to_parameters,
+    extract_websocket_channels,
+)
 from litestar_asyncapi.spec import OperationAction, Schema
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from litestar import Litestar
     from litestar.handlers import HTTPRouteHandler
 
     from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 
 __all__ = ("extract_sse_channels",)
 
@@ -26,19 +32,19 @@ SSE_CONTENT_TYPE = "text/event-stream"
 
 
 def extract_sse_channels(
-    app: "Litestar", *, schema_generator: "AsyncAPISchemaGenerator", config: "AsyncAPIConfig | None" = None
+    app: "Litestar", *, config: "AsyncAPIConfig | None" = None, websocket_paths: "Collection[str] | None" = None
 ) -> list[DiscoveredChannel]:
     """Describe HTTP routes that return ``ServerSentEvent`` as send-only channels.
 
-    A route keeps its path as channel key unless a WebSocket route shares the path (``{path}:sse``) or
+    A route keeps its path as channel key unless an emitted WebSocket route shares the path (``{path}:sse``) or
     several methods stream events (``{path}:sse:{method}``); the address is always the path. Only
     AsyncAPI decorator metadata is read, since HTTP ``summary``, ``description`` and ``operation_id``
     describe the HTTP operation.
 
     Args:
         app: Litestar application.
-        schema_generator: Schema generator shared with the document build.
         config: Optional AsyncAPI configuration; ``include_sse_routes=False`` disables discovery.
+        websocket_paths: Optional collection of emitted WebSocket channel keys used for ``:sse`` suffixing.
 
     Returns:
         A list of discovered channels.
@@ -52,7 +58,16 @@ def extract_sse_channels(
     config = config or AsyncAPIConfig()
     if not config.include_sse_routes:
         return []
-    socket_paths = {route.path_format for route in app.routes if isinstance(route, WebSocketRoute)}
+    if websocket_paths is None:
+        socket_paths = {
+            channel.key
+            for channel in (
+                *extract_websocket_channels(app, config=config),
+                *(ch for ch in extract_channels_plugin_channels(app, config=config) if ch.route_identity is not None),
+            )
+        }
+    else:
+        socket_paths = set(websocket_paths)
     channels: list[DiscoveredChannel] = []
     for route in app.routes:
         if not isinstance(route, HTTPRoute):
@@ -90,9 +105,6 @@ def extract_sse_channels(
                         messages=[MessageDefinition(payload=Schema(), content_type=SSE_CONTENT_TYPE)],
                     )
                 ],
-                schema_generator=schema_generator,
-                config=config,
-                app=app,
             )
             for operation in operations:
                 operation.provenance = provenance
@@ -105,7 +117,7 @@ def extract_sse_channels(
                     address=route.path_format,
                     source=DiscoverySource.SSE,
                     provenance=provenance,
-                    parameters=_path_parameters_to_parameters(route.path_parameters) or None,
+                    parameters=_path_parameters_to_parameters(route.path_parameters, handler=handler) or None,
                     bindings={"http": {}},
                     operations=operations,
                 )

@@ -359,3 +359,50 @@ def test_bare_string_in_place_of_a_name_list_is_rejected() -> None:
         OperationDefinition(action="send", security="credentials")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="servers must be a list of names"):
         ChannelDefinition("c", "c", servers="broker")  # type: ignore[arg-type]
+
+
+def test_validate_references_handles_chained_schema_bases_non_string_and_info_refs() -> None:
+    from litestar.exceptions import ImproperlyConfiguredException
+
+    from litestar_asyncapi.asyncapi.generator import _validate_references
+
+    valid = {
+        "asyncapi": "3.1.0",
+        "info": {
+            "title": "T",
+            "version": "1",
+            "tags": [{"$ref": "#/components/tags/core"}],
+            "externalDocs": {"$ref": "#/components/externalDocs/guide"},
+        },
+        "channels": {"c": {"address": "c", "messages": {"m": {"payload": {"$ref": "#/components/schemas/Outer"}}}}},
+        "components": {
+            "tags": {"core": {"name": "core"}},
+            "externalDocs": {"guide": {"url": "https://example.com/docs"}},
+            "schemas": {
+                "Outer": {
+                    "$ref": "#/definitions/Inner",
+                    "definitions": {"Inner": {"type": "object", "properties": {"id": {"type": "string"}}}},
+                }
+            },
+        },
+    }
+    _validate_references(valid)
+
+    bad_chain = {
+        **valid,
+        "components": {**valid["components"], "schemas": {**valid["components"]["schemas"], "BadChain": {"$ref": 123}}},
+        "channels": {"c": {"address": "c", "messages": {"m": {"payload": {"$ref": "#/components/schemas/BadChain"}}}}},
+    }
+    with pytest.raises(ImproperlyConfiguredException, match="expected a string"):
+        _validate_references(bad_chain)
+
+    bad_info_docs = {
+        **valid,
+        "info": {"title": "T", "version": "1", "externalDocs": {"$ref": "#/components/externalDocs/missing"}},
+    }
+    with pytest.raises(ImproperlyConfiguredException, match="Invalid externalDocs reference"):
+        _validate_references(bad_info_docs)
+
+    bad_info_tag = {**valid, "info": {"title": "T", "version": "1", "tags": [{"$ref": "#/components/tags/missing"}]}}
+    with pytest.raises(ImproperlyConfiguredException, match="Invalid tag reference"):
+        _validate_references(bad_info_tag)

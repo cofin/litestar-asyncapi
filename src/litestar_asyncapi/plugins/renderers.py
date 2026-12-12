@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from litestar.enums import MediaType
 from litestar.openapi.plugins import JsonRenderPlugin, OpenAPIRenderPlugin, YamlRenderPlugin
-from litestar.serialization import decode_json, encode_json, get_serializer
 
 from litestar_asyncapi.docs import bootstrap_html
 
@@ -28,7 +27,7 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         **kwargs: Other ``OpenAPIRenderPlugin`` arguments, such as ``favicon`` or ``style``.
 
     Raises:
-        ValueError: If ``renderer`` is ``scalar`` and ``interactive`` is true.
+        ValueError: If ``renderer`` is unsupported or ``scalar`` is combined with ``interactive=True``.
     """
 
     __slots__ = ("_config", "interactive", "renderer", "role")
@@ -43,6 +42,9 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         config: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
+        if renderer not in {"asyncapi", "scalar"}:
+            message = f"Unsupported renderer {renderer!r}. Expected 'asyncapi' or 'scalar'."
+            raise ValueError(message)
         if renderer == "scalar" and interactive:
             message = "Scalar does not support interactive WebSockets; use the React console"
             raise ValueError(message)
@@ -61,10 +63,7 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         bootstrap = bootstrap_html(
             request,
             entry="react" if self.renderer == "asyncapi" else "scalar",
-            options={
-                **decode_json(encode_json(self._config, serializer=get_serializer(request.app.type_encoders))),
-                "interactive": self.interactive,
-            },
+            options={**self._config, "interactive": self.interactive},
         )
         escaped_title = html.escape(title, quote=True)
         limitation = (

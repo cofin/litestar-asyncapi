@@ -5,9 +5,9 @@ hide:
 
 # Litestar AsyncAPI
 
-<div class="lv-home-hero" markdown>
-![Litestar AsyncAPI](_static/logo-light.svg){ .lv-hero-banner .lv-hero-banner--light width="320" }
-![Litestar AsyncAPI](_static/logo-dark.svg){ .lv-hero-banner .lv-hero-banner--dark width="320" }
+<div class="la-home-hero" markdown>
+![Litestar AsyncAPI](_static/logo-light.svg){ .la-hero-banner .la-hero-banner--light width="320" }
+![Litestar AsyncAPI](_static/logo-dark.svg){ .la-hero-banner .la-hero-banner--dark width="320" }
 </div>
 
 Generate AsyncAPI 3.1 documents from the WebSocket routes, Server-Sent Event

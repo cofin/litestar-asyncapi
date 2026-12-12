@@ -1,8 +1,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 from litestar.exceptions import ImproperlyConfiguredException
+from litestar.handlers.base import BaseRouteHandler
 
 from litestar_asyncapi._compat import websocket_handler_name
 from litestar_asyncapi.asyncapi.datastructures import MessageDefinition, OperationDefinition, ReplyDefinition
@@ -23,9 +24,6 @@ __all__ = ("ASYNCAPI_OPT_KEY", "AsyncAPIMetadata", "asyncapi_message", "asyncapi
 ASYNCAPI_OPT_KEY = "asyncapi"
 
 
-if TYPE_CHECKING:
-    from litestar.handlers.base import BaseRouteHandler
-
 T = TypeVar("T")
 
 
@@ -37,11 +35,11 @@ class AsyncAPIMetadata:
     """Operation definitions keyed by action, written by the AsyncAPI decorators."""
 
 
-def _get_route_handler(obj: object) -> "BaseRouteHandler":
-    if not hasattr(obj, "opt"):
+def _get_route_handler(obj: object) -> BaseRouteHandler:
+    if not isinstance(obj, BaseRouteHandler):
         msg = "AsyncAPI decorators must wrap a Litestar route handler."
         raise ImproperlyConfiguredException(msg)
-    return obj  # type: ignore[return-value]
+    return obj
 
 
 def _get_or_create_metadata(route_handler: "BaseRouteHandler") -> AsyncAPIMetadata:
@@ -140,7 +138,7 @@ def asyncapi_message(
         metadata = _get_or_create_metadata(route_handler)
 
         operation = metadata.operations.get(op_action) or OperationDefinition(action=op_action)
-        if name is None and operation.messages:
+        if operation.messages and (name is None or any(item.name is None for item in operation.messages)):
             msg = f"Ambiguous unnamed AsyncAPI message on {sorted(route_handler.paths)!r} handler {websocket_handler_name(route_handler)}: assign explicit message names"
             raise ImproperlyConfiguredException(msg)
         message = MessageDefinition(

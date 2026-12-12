@@ -5,7 +5,6 @@ from litestar import Litestar, websocket_listener
 from litestar.handlers.websocket_handlers.stream import websocket_stream
 
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.spec import OperationAction
 
 if TYPE_CHECKING:
@@ -30,7 +29,7 @@ def test_listener_handler_metadata_applied() -> None:
         raise RuntimeError
 
     app = Litestar(route_handlers=[handler])
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator())
+    channels = extract_websocket_channels(app)
     operations = {op.action: op for op in channels[0].operations}
 
     receive = operations[OperationAction.RECEIVE]
@@ -58,7 +57,7 @@ def test_stream_handler_metadata_applied() -> None:
             yield Payload(value=1)
 
     app = Litestar(route_handlers=[stream])
-    channels = extract_websocket_channels(app, schema_generator=AsyncAPISchemaGenerator())
+    channels = extract_websocket_channels(app)
     operation = channels[0].operations[0]
 
     assert operation.summary == "Stream Summary"
