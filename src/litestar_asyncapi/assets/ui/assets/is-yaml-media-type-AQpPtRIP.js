@@ -1,0 +1,1 @@
+import{gr as e}from"./slugify-D7pFGSKp.js";var t=t=>{let{type:n,subtype:r}=e(t);return(n===`application`||n===`text`)&&(r===`yaml`||r===`x-yaml`)||r.endsWith(`+yaml`)};export{t};
