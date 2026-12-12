@@ -137,36 +137,30 @@ pre-release:                                       ## Start a pre-release: make 
 DOCS_RUN ?= uv run --frozen
 
 .PHONY: docs
-docs:                                             ## Build, redirect and verify the documentation site
+docs:                                             ## Build the HTML documentation with warnings as errors
 	@echo "${INFO} Building docs... 📚"
-	@$(DOCS_RUN) python -m tools.docs.generate_cli_docs
 	@$(DOCS_RUN) python -m tools.docs.export_example_documents
-	@$(DOCS_RUN) zensical build --clean --strict
-	@$(DOCS_RUN) python -m tools.docs.postbuild
-	@$(DOCS_RUN) python -m tools.docs.verify_docs_artifacts
+	@$(DOCS_RUN) python -m tools.docs.generate_cli_docs
+	@$(DOCS_RUN) sphinx-build -W --keep-going -b html docs docs/_build/html
 	@echo "${OK} Docs build complete 📚"
 
 .PHONY: docs-serve
-docs-serve:                                       ## Serve the documentation with live reload
-	@$(DOCS_RUN) python -m tools.docs.generate_cli_docs
-	@$(DOCS_RUN) python -m tools.docs.export_example_documents
-	@$(DOCS_RUN) zensical serve
+docs-serve: docs                                  ## Build and serve the documentation locally
+	@echo "${INFO} Serving docs at http://127.0.0.1:8000 ... 📚"
+	@$(DOCS_RUN) python -m http.server --directory docs/_build/html 8000
 
 .PHONY: docs-linkcheck
-docs-linkcheck:                                   ## Check external links in the built site with lychee
-	@if ! command -v lychee >/dev/null 2>&1; then \
-		echo "${WARN} lychee is not installed; skipping the external link check"; \
-	elif [ ! -f site/index.html ]; then \
-		echo "${ERROR} No built site; run make docs first"; \
-		exit 1; \
-	else \
-		lychee --root-dir "$$(pwd)/site" 'site/**/*.html'; \
-	fi
+docs-linkcheck:                                   ## Validate documentation links with Sphinx linkcheck
+	@echo "${INFO} Checking docs links... 📚"
+	@$(DOCS_RUN) python -m tools.docs.export_example_documents
+	@$(DOCS_RUN) python -m tools.docs.generate_cli_docs
+	@$(DOCS_RUN) sphinx-build -W --keep-going -b linkcheck docs docs/_build/linkcheck
+	@echo "${OK} Docs linkcheck complete 📚"
 
 .PHONY: docs-clean
 docs-clean:                                       ## Clean documentation artifacts
 	@echo "${INFO} Cleaning docs artifacts... 📚"
-	@rm -rf site docs/_generated docs/reference/cli.md >/dev/null 2>&1
+	@rm -rf docs/_build docs/_generated >/dev/null 2>&1
 	@echo "${OK} Docs artifacts cleaned 📚"
 
 # =============================================================================

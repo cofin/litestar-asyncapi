@@ -37,7 +37,7 @@ Operations describe the application: incoming messages are `receive`, outgoing m
 
 Interaction defaults to off. The example enables the upstream WebSocket console: **validation is advisory; Send transmits entered text even when invalid**. Supported JSON text object/array contracts can connect to explicit servers. Binary, plain-text, JSON-string and ambiguous contracts remain documentation-only. The application must enforce its own validation and authorization.
 
-AsyncAPI React component 3.2.1 (React 18.3.1) is the default renderer. `DocsConfig(renderer="scalar")` selects Scalar 1.69.2, which omits tuple positions, zero-length bounds and boolean schemas. With `interactive=True`, Scalar links to the shared React console at `/asyncapi/playground`.
+AsyncAPI React component 3.2.3 (React 19.3.1) is the default renderer. `DocsConfig(renderer="scalar")` selects Scalar 1.87.1, which omits tuple positions, zero-length bounds and boolean schemas. With `interactive=True`, Scalar links to the shared React console at `/asyncapi/playground`.
 
 Export without starting a server:
 
@@ -48,6 +48,6 @@ uv run litestar --app app:app asyncapi export --format yaml --output asyncapi.ya
 
 Existing files require `--overwrite`. Export also works with `DocsConfig(enabled=False)`.
 
-See the [documentation](https://cofin.github.io/litestar-asyncapi/), including the [migration guide](https://cofin.github.io/litestar-asyncapi/project/migration/), [runnable examples](https://cofin.github.io/litestar-asyncapi/learn/examples/) and [Learn guides](https://cofin.github.io/litestar-asyncapi/learn/). Build documentation with `make docs`.
+See the [documentation](https://cofin.github.io/litestar-asyncapi/), including [Getting Started](https://cofin.github.io/litestar-asyncapi/getting-started.html), the [migration guide](https://cofin.github.io/litestar-asyncapi/migration.html), and [runnable examples](https://cofin.github.io/litestar-asyncapi/examples.html). Build documentation with `make docs`.
 
 Development uses `make lint`, `make test`, `make validate-asyncapi`, and the locked Node (`.nvmrc`) frontend toolchain. CI tests installed wheels across supported Python versions. Release workflows publish the tested wheel and its accompanying source distribution.
