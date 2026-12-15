@@ -14,10 +14,10 @@
   },
   "devDependencies": {
     "@asyncapi/parser": "3.6.6",
-    "@asyncapi/react-component": "3.2.3",
+    "@asyncapi/react-component": "3.3.0",
     "@asyncapi/specs": "6.11.1",
-    "@playwright/test": "1.65.2",
-    "@scalar/api-reference": "1.87.1",
+    "@playwright/test": "1.66.0",
+    "@scalar/api-reference": "1.88.0",
     "ajv": "8.20.0",
     "asyncapi-ws-plugin": "0.1.0",
     "react": "19.3.1",
