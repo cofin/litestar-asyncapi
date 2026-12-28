@@ -179,6 +179,8 @@ class _Converter:
                 result[key] = self.convert(item, current, (*target, key))
         elif key in _SCHEMA_VALUES:
             result[key] = self.convert(item, current, (*target, key))
+        elif key == "required" and isinstance(item, list) and all(isinstance(entry, str) for entry in item):
+            result[key] = sorted(item)
         else:
             result[key] = deepcopy(item)
 

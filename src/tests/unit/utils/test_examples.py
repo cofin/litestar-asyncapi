@@ -165,7 +165,7 @@ def test_generated_decimal_uuid_and_pydantic_aliases(prefer_alias: bool) -> None
     key = "userName" if prefer_alias else "user_name"
     assert key in example
     generator = AsyncAPISchemaGenerator(app)
-    generator.generate(Payload)
+    generator.generate(Payload, mode="encode")
     assert key in next(iter(generator.components().values()))["properties"]
     assert isinstance(example["amount"], str)
     assert isinstance(example["identifier"], str)

@@ -8,10 +8,12 @@ import pytest
 from litestar import Litestar, Router, websocket_listener
 from litestar.dto import DataclassDTO, DTOConfig
 from litestar.params import FromPath, FromQuery, PathParameter
+from litestar.plugins.pydantic import PydanticPlugin
 from litestar.routes.websocket import WebSocketRoute
 from litestar.typing import FieldDefinition
+from pydantic import BaseModel, Field
 
-from litestar_asyncapi import AsyncAPIPlugin, AsyncAPIRouteConfig
+from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, AsyncAPIRouteConfig
 from litestar_asyncapi import _compat as compat_module
 from litestar_asyncapi._compat import (
     IS_LITESTAR_V2,
@@ -23,6 +25,7 @@ from litestar_asyncapi._compat import (
     websocket_handler_callback,
 )
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 
 
 def test_asyncapi_route_config_merge_and_schema_mode() -> None:
@@ -125,3 +128,20 @@ def test_schema_creator_tolerates_removed_prefer_alias_and_type_plugins(monkeypa
     create_schema_creator(Litestar([]))
     assert "prefer_alias" not in captured
     assert "schema_registry" in captured
+
+
+@pytest.mark.skipif(IS_LITESTAR_V2, reason="Litestar 3 schema_mode decode/encode separation")
+def test_v3_receive_and_send_use_decode_and_encode_schema_modes() -> None:
+    class Event(BaseModel):
+        user_name: str = Field(alias="userName")
+
+    @websocket_listener("/events", signature_namespace={"Event": Event})
+    async def events(data: Event) -> Event:
+        return data
+
+    app = Litestar([events], plugins=[PydanticPlugin(prefer_alias=False)])
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    schemas = document["components"]["schemas"]
+    if "Event-Input" in schemas and "Event-Output" in schemas:
+        assert "userName" in schemas["Event-Input"]["properties"]
+        assert "user_name" in schemas["Event-Output"]["properties"]

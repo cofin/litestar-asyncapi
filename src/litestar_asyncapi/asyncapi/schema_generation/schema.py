@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Any, get_origin
+from typing import Any, Literal, get_origin
 from urllib.parse import unquote
 
 from litestar import Litestar
@@ -13,6 +13,7 @@ from litestar_asyncapi._compat import (
     finalize_component_schemas,
     normalize_schema,
     resolve_annotation,
+    schema_creator_for_mode,
 )
 from litestar_asyncapi.asyncapi.schema_generation.dialect import to_asyncapi_schema
 from litestar_asyncapi.spec import MultiFormatSchema
@@ -78,20 +79,23 @@ class AsyncAPISchemaGenerator:
         self._creator = create_schema_creator(self._app)
         self._outputs: list[tuple[Any, dict[str, Any], str]] = []
 
-    def generate(self, type_or_field: Any, *, provenance: str | None = None) -> dict[str, Any] | bool:
+    def generate(
+        self, type_or_field: Any, *, provenance: str | None = None, mode: Literal["decode", "encode"] = "decode"
+    ) -> dict[str, Any] | bool:
         """Generate a payload schema, retaining native references until component finalization."""
         if isinstance(type_or_field, MultiFormatSchema):
             return type_or_field.to_schema()
         try:
+            creator = schema_creator_for_mode(self._creator, self._app, mode)
             field = (
                 type_or_field.field
                 if isinstance(type_or_field, DTOPayload)
                 else resolve_annotation(type_or_field, self._app)
             )
             native = (
-                type_or_field.create_schema(self._creator)
+                type_or_field.create_schema(creator)
                 if isinstance(type_or_field, DTOPayload)
-                else self._creator.for_field_definition(field)
+                else creator.for_field_definition(field)
             )
             result = to_asyncapi_schema(normalize_schema(native, self._creator.null_fields))
             if isinstance(result, dict):
@@ -108,7 +112,15 @@ class AsyncAPISchemaGenerator:
 
     def components(self) -> dict[str, Any]:
         """Finalize native component names and update previously returned reference dictionaries."""
-        components = finalize_component_schemas(self._creator)
+        try:
+            components = finalize_component_schemas(self._creator)
+        except (ImproperlyConfiguredException, NameError, TypeError, ValueError) as error:
+            origins = list(dict.fromkeys(origin for _, _, origin in self._outputs))
+            detail = "Cannot finalize AsyncAPI component schemas"
+            if origins:
+                detail += f" for payload {', '.join(origins)}"
+            detail += f": {error.detail if isinstance(error, ImproperlyConfiguredException) else error}"
+            raise ImproperlyConfiguredException(detail) from error
         for native, output, _ in self._outputs:
             converted = to_asyncapi_schema(normalize_schema(native, self._creator.null_fields))
             if isinstance(converted, dict):

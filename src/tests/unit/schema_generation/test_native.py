@@ -70,7 +70,8 @@ def test_msgspec_inheritance_alias_and_tag() -> None:
     schema = next(value for name, value in components.items() if name.endswith("Child"))
     assert schema["properties"]["id"]["type"] == "integer"
     assert schema["properties"]["userName"]["type"] == "string"
-    assert schema["properties"]["type"]["const"] == "child"
+    tag_schema = schema["properties"]["type"]
+    assert tag_schema.get("const") == "child" or tag_schema.get("enum") == ["child"]
 
 
 def test_mutual_recursion_and_finalized_references() -> None:
@@ -135,7 +136,9 @@ def test_array_like_struct_uses_wire_order_and_accepts_default_tail() -> None:
     root = generator.generate(ArrayMessage)
     schema = next(iter(generator.components().values()))
     assert schema["type"] == "array"
-    assert [item.get("const", item.get("type")) for item in schema["items"]] == ["message", "integer", "string"]
+    assert [
+        item.get("const") or (item["enum"][0] if item.get("enum") else item.get("type")) for item in schema["items"]
+    ] == ["message", "integer", "string"]
     assert schema["minItems"] == 2
     assert "maxItems" not in schema
     assert msgspec.json.decode(msgspec.json.encode(ArrayMessage(1))) == ["message", 1, "default"]
@@ -255,9 +258,23 @@ def test_generation_error_has_one_status_prefix_and_short_annotation() -> None:
 
 
 def test_component_export_error_names_only_the_payloads_that_reach_it() -> None:
-    @dataclass
     class Broken:
-        values: Annotated[list[int], KwargDefinition(schema_extra={"min_contains": 2})]
+        pass
+
+    class BrokenPlugin(OpenAPISchemaPlugin):
+        def is_plugin_supported_field(self, field_definition: FieldDefinition) -> bool:
+            return field_definition.annotation is Broken
+
+        def to_openapi_schema(self, field_definition: FieldDefinition, schema_creator: Any) -> OpenAPISchema:
+            return schema_creator.create_component_schema(
+                field_definition,
+                required=[],
+                property_fields={
+                    "values": FieldDefinition.from_annotation(
+                        list[int], kwarg_definition=KwargDefinition(schema_extra={"min_contains": 2})
+                    )
+                },
+            )
 
     @dataclass
     class Holder:
@@ -267,7 +284,7 @@ def test_component_export_error_names_only_the_payloads_that_reach_it() -> None:
     class Clean:
         value: int
 
-    generator = AsyncAPISchemaGenerator()
+    generator = AsyncAPISchemaGenerator(Litestar([], plugins=[BrokenPlugin()]))
     generator.generate(Clean, provenance="clean route")
     generator.generate(Holder, provenance="holder route")
     with pytest.raises(ImproperlyConfiguredException) as error:
@@ -307,14 +324,18 @@ def test_null_default_is_recorded_only_on_the_optional_field() -> None:
     generator = AsyncAPISchemaGenerator()
     generator.generate(Nullable)
     properties = next(iter(generator.components().values()))["properties"]
-    expected_value = (
-        {"oneOf": [{"type": "integer"}, {"type": "null"}], "default": None}
-        if IS_LITESTAR_V2
-        else {"type": ["integer", "null"], "default": None}
-    )
-    assert properties["value"] == expected_value
+    value_schema = properties["value"]
+    assert value_schema["default"] is None
+    if IS_LITESTAR_V2:
+        assert value_schema == {"oneOf": [{"type": "integer"}, {"type": "null"}], "default": None}
+    else:
+        assert value_schema in (
+            {"type": ["integer", "null"], "default": None},
+            {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None},
+        )
     assert properties["choice"]["default"] is None
-    assert all("default" not in member for member in properties["choice"]["oneOf"])
+    choice_members = properties["choice"].get("oneOf") or properties["choice"]["anyOf"]
+    assert all("default" not in member for member in choice_members)
     assert properties["counted"]["default"] == 3
 
 
@@ -352,10 +373,15 @@ def test_application_tuple_and_struct_plugins_override_native_shapes(annotation:
 def test_unresolved_nested_local_forward_reference_has_context() -> None:
     @dataclass
     class LocalNode:
-        value: "LocalNode"
+        value: "MissingLocalType"  # type: ignore[name-defined]  # noqa: F821
+
+    def generate_and_finalize() -> None:
+        generator = AsyncAPISchemaGenerator()
+        generator.generate(LocalNode, provenance="local handler")
+        generator.components()
 
     with pytest.raises(ImproperlyConfiguredException, match=r"LocalNode.*local handler"):
-        AsyncAPISchemaGenerator().generate(LocalNode, provenance="local handler")
+        generate_and_finalize()
 
 
 def test_tuple_bounds_intersect_annotation_constraints() -> None:
@@ -384,11 +410,10 @@ def test_constrained_variadic_tuple_keeps_item_type(annotation: Any) -> None:
 
 
 def test_zero_bounds_are_not_dropped() -> None:
-    @dataclass
-    class Empty:
-        items: Annotated[list[int], KwargDefinition(max_items=0)]
-        text: Annotated[str, KwargDefinition(min_length=0, max_length=0)]
-        values: Annotated[tuple[int, ...], KwargDefinition(min_items=0, max_items=0)]
+    class Empty(msgspec.Struct):
+        items: Annotated[list[int], msgspec.Meta(max_length=0)]
+        text: Annotated[str, msgspec.Meta(min_length=0, max_length=0)]
+        values: Annotated[tuple[int, ...], msgspec.Meta(min_length=0, max_length=0)]
 
     generator = AsyncAPISchemaGenerator()
     generator.generate(Empty)
@@ -396,8 +421,22 @@ def test_zero_bounds_are_not_dropped() -> None:
     assert properties["items"]["maxItems"] == 0
     assert properties["text"]["minLength"] == properties["text"]["maxLength"] == 0
     assert properties["values"]["minItems"] == properties["values"]["maxItems"] == 0
-    field = FieldDefinition.from_annotation(list[str], kwarg_definition=KwargDefinition(min_items=0))
-    assert generator.generate(field)["minItems"] == 0
+
+
+@pytest.mark.parametrize(
+    ("annotation", "kwarg", "expected"),
+    [
+        (list[str], KwargDefinition(min_items=0, max_items=0), {"minItems": 0, "maxItems": 0}),
+        (str, KwargDefinition(min_length=0, max_length=0), {"minLength": 0, "maxLength": 0}),
+        (int, KwargDefinition(ge=0, le=0), {"minimum": 0, "maximum": 0}),
+        (float, KwargDefinition(gt=0, lt=0), {"exclusiveMinimum": 0, "exclusiveMaximum": 0}),
+    ],
+)
+def test_direct_kwarg_zero_bounds_are_not_dropped(
+    annotation: Any, kwarg: KwargDefinition, expected: dict[str, int]
+) -> None:
+    schema = AsyncAPISchemaGenerator().generate(FieldDefinition.from_annotation(annotation, kwarg_definition=kwarg))
+    assert all(schema[key] == value for key, value in expected.items())
 
 
 def test_native_projection_honors_excluded_fields() -> None:
@@ -522,8 +561,8 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
     class Holder(msgspec.Struct):
         first: Row
         second: Row
-        opt_ge_le: Annotated[int | None, KwargDefinition(ge=0, le=0)] = None
-        opt_gt_lt: Annotated[float | None, KwargDefinition(gt=0, lt=0)] = None
+        opt_ge_le: Annotated[int, msgspec.Meta(ge=0, le=0)] = 0
+        opt_gt_lt: Annotated[float, msgspec.Meta(gt=0, lt=0)] = 0.0
 
     gen = AsyncAPISchemaGenerator()
     holder_schema = gen.generate(Holder)

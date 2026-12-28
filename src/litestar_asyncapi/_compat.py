@@ -20,7 +20,7 @@ from litestar._openapi.schema_generation.schema import SchemaCreator
 from litestar.channels.plugin import ChannelsPlugin
 from litestar.dto import AbstractDTO
 from litestar.enums import ParamType
-from litestar.exceptions import MissingDependencyException
+from litestar.exceptions import ImproperlyConfiguredException, MissingDependencyException
 from litestar.handlers.base import BaseRouteHandler
 from litestar.handlers.websocket_handlers.listener import WebsocketListener, WebsocketListenerRouteHandler
 from litestar.handlers.websocket_handlers.stream import WebSocketStreamHandler
@@ -67,6 +67,7 @@ __all__ = (
     "kwarg_default",
     "normalize_schema",
     "resolve_annotation",
+    "schema_creator_for_mode",
     "should_include_handler",
     "websocket_content_type",
     "websocket_handler_callback",
@@ -77,6 +78,32 @@ __all__ = (
 
 IS_LITESTAR_V2: bool = hasattr(BaseRouteHandler, "ownership_layers")
 _SCHEMA_CREATOR_PARAMS: frozenset[str] = frozenset(inspect.signature(SchemaCreator.__init__).parameters)
+_HAS_PROCESS_SCHEMA_RESULT: bool = hasattr(SchemaCreator, "process_schema_result")
+_HAS_APPLY_USE_SITE_METADATA: bool = hasattr(SchemaCreator, "_apply_use_site_metadata")
+_JSON_SCHEMA_SUBSCHEMA_MAPPINGS: tuple[tuple[str, str], ...] = (
+    ("properties", "properties"),
+    ("patternProperties", "pattern_properties"),
+    ("dependentSchemas", "dependent_schemas"),
+)
+_JSON_SCHEMA_SUBSCHEMA_SEQUENCES: tuple[tuple[str, str], ...] = (
+    ("allOf", "all_of"),
+    ("anyOf", "any_of"),
+    ("oneOf", "one_of"),
+    ("prefixItems", "prefix_items"),
+)
+_JSON_SCHEMA_SUBSCHEMA_FIELDS: tuple[tuple[str, str], ...] = (
+    ("items", "items"),
+    ("additionalProperties", "additional_properties"),
+    ("contains", "contains"),
+    ("not", "schema_not"),
+    ("if", "schema_if"),
+    ("then", "then"),
+    ("else", "schema_else"),
+    ("propertyNames", "property_names"),
+    ("unevaluatedItems", "unevaluated_items"),
+    ("unevaluatedProperties", "unevaluated_properties"),
+    ("contentSchema", "content_schema"),
+)
 
 
 def should_include_handler(handler: Any) -> bool:
@@ -172,6 +199,50 @@ def create_dto_schema(
     )
 
 
+def _record_json_schema_nulls(
+    json_schema: Any, converted: Any, null_fields: dict[int, set[str]], null_schemas: dict[int, Schema]
+) -> None:
+    """Record explicit null ``default`` and ``const`` entries preserved from JSON Schema dicts."""
+    if not isinstance(json_schema, dict) or not isinstance(converted, Schema):
+        return
+    for keyword in ("default", "const"):
+        if keyword in json_schema and json_schema[keyword] is None:
+            null_fields.setdefault(id(converted), set()).add(keyword)
+            null_schemas[id(converted)] = converted
+    for json_key, attr in _JSON_SCHEMA_SUBSCHEMA_MAPPINGS:
+        raw_map = json_schema.get(json_key)
+        converted_map = getattr(converted, attr, None)
+        if isinstance(raw_map, dict) and isinstance(converted_map, dict):
+            for name, raw_child in raw_map.items():
+                if name in converted_map:
+                    _record_json_schema_nulls(raw_child, converted_map[name], null_fields, null_schemas)
+    for json_key, attr in _JSON_SCHEMA_SUBSCHEMA_SEQUENCES:
+        raw_seq = json_schema.get(json_key)
+        converted_seq = getattr(converted, attr, None)
+        if isinstance(raw_seq, list) and isinstance(converted_seq, list):
+            for raw_child, converted_child in zip(raw_seq, converted_seq, strict=False):
+                _record_json_schema_nulls(raw_child, converted_child, null_fields, null_schemas)
+    for json_key, attr in _JSON_SCHEMA_SUBSCHEMA_FIELDS:
+        if json_key in json_schema:
+            _record_json_schema_nulls(json_schema[json_key], getattr(converted, attr, None), null_fields, null_schemas)
+
+
+class _SchemaRegistry(SchemaRegistry):
+    """Preserve explicit null ``default`` and ``const`` values converted from JSON Schema dicts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.null_fields: dict[int, set[str]] = {}
+        self.null_schemas: dict[int, Schema] = {}
+
+    def _convert_json_schema(
+        self, json_schema: dict[str, Any], lookup: Any, source: Any, name: str | None
+    ) -> Schema | Reference:
+        converted = cast("Any", super())._convert_json_schema(json_schema, lookup, source, name)
+        _record_json_schema_nulls(json_schema, converted, self.null_fields, self.null_schemas)
+        return cast("Schema | Reference", converted)
+
+
 class _SchemaCreator(SchemaCreator):
     """Apply narrow wire-shape corrections around Litestar's native type engine."""
 
@@ -183,10 +254,14 @@ class _SchemaCreator(SchemaCreator):
         super().__init__(**kwargs)
         self._signature_namespace = signature_namespace or {}
         self._namespaces: list[dict[str, Any]] = []
-        self.null_fields: dict[int, set[str]] = {}
-        self._null_schemas: dict[int, Schema] = {}
+        if isinstance(self.schema_registry, _SchemaRegistry):
+            self.null_fields = self.schema_registry.null_fields
+            self._null_schemas = self.schema_registry.null_schemas
+        else:
+            self.null_fields = {}
+            self._null_schemas = {}
 
-    def process_schema_result(self, field: FieldDefinition, schema: Schema) -> Schema | Reference:
+    def _record_field_metadata(self, field: FieldDefinition, schema: Schema) -> None:
         """Record explicit null defaults and keep zero-valued bounds that native truthiness checks drop."""
         if isinstance(field.kwarg_definition, KwargDefinition):
             for kwarg_name, schema_name in (
@@ -218,7 +293,26 @@ class _SchemaCreator(SchemaCreator):
                     self.null_fields.setdefault(id(schema), set()).add(name)
         if id(schema) in self.null_fields:
             self._null_schemas[id(schema)] = schema
-        return super().process_schema_result(field, schema)
+
+    def _apply_use_site_metadata(self, field: FieldDefinition, schema: Schema) -> None:
+        """Apply Litestar 3 use-site metadata while keeping zero bounds and explicit null defaults."""
+        if _HAS_APPLY_USE_SITE_METADATA:
+            cast("Any", super())._apply_use_site_metadata(field, schema)
+        self._record_field_metadata(field, schema)
+
+    def process_schema_result(self, field: FieldDefinition, schema: Schema) -> Schema | Reference:
+        """Record explicit null defaults and zero bounds on Litestar versions using ``process_schema_result``."""
+        self._record_field_metadata(field, schema)
+        return cast("Schema | Reference", cast("Any", super()).process_schema_result(field, schema))
+
+    def _finalize_field_schema(self, field: FieldDefinition, schema: Schema) -> Schema | Reference:
+        if _HAS_PROCESS_SCHEMA_RESULT:
+            return self.process_schema_result(field, schema)
+        self._apply_use_site_metadata(field, schema)
+        apply_examples = getattr(self, "_apply_generated_examples", None)
+        if callable(apply_examples):
+            apply_examples(field, schema)
+        return schema
 
     def for_field_definition(self, field_definition: FieldDefinition) -> Schema | Reference:
         """Preserve tuple item types and cardinality from the Python annotation, including empty tuples."""
@@ -245,13 +339,13 @@ class _SchemaCreator(SchemaCreator):
             return super().for_field_definition(field_definition)
         if args and args[-1] is Ellipsis:
             items = self.for_field_definition(FieldDefinition.from_annotation(args[0]))
-            return self.process_schema_result(field_definition, Schema(type=OpenAPIType.ARRAY, items=items))
+            return self._finalize_field_schema(field_definition, Schema(type=OpenAPIType.ARRAY, items=items))
         args = () if args == ((),) else args
         schema = Schema(
             type=OpenAPIType.ARRAY,
             prefix_items=[self.for_field_definition(FieldDefinition.from_annotation(arg)) for arg in args] or None,
         )
-        result = self.process_schema_result(field_definition, schema)
+        result = self._finalize_field_schema(field_definition, schema)
         schema.min_items = max(len(args), schema.min_items if schema.min_items is not None else len(args))
         schema.max_items = min(len(args), schema.max_items if schema.max_items is not None else len(args))
         return result
@@ -299,11 +393,36 @@ class _SchemaCreator(SchemaCreator):
         return result
 
 
-def create_schema_creator(app: Litestar) -> _SchemaCreator:
+def _app_type_plugins(app: Litestar) -> tuple[Any, ...]:
+    type_plugin_cls = getattr(litestar_plugins, "TypePlugin", None)
+    get_configurable = getattr(app.plugins, "get_configurable", None)
+    if type_plugin_cls is not None and callable(get_configurable):
+        return tuple(cast("Any", get_configurable(type_plugin_cls)))
+    return ()
+
+
+def _plugin_configs_number(app: Litestar, registry: SchemaRegistry, type_plugins: tuple[Any, ...], mode: str) -> int:
+    get_number = getattr(registry, "get_plugin_configs_number", None)
+    if not callable(get_number):
+        return 0
+    app_plugin_configs = getattr(app, "plugin_configs", ())
+    return cast(
+        "int",
+        get_number({
+            plugin: config
+            for config in app_plugin_configs
+            for plugin in type_plugins
+            if isinstance(plugin, config.plugin_class) and config.alters_schema(mode)
+        }),
+    )
+
+
+def create_schema_creator(app: Litestar, *, schema_mode: str = "decode") -> _SchemaCreator:
     """Create an isolated native registry using the application's schema plugins."""
+    registry = _SchemaRegistry()
     kwargs: dict[str, Any] = {
         "plugins": app.plugins.openapi,
-        "schema_registry": SchemaRegistry(),
+        "schema_registry": registry,
         "generate_examples": False,
         "signature_namespace": app.signature_namespace,
     }
@@ -323,12 +442,28 @@ def create_schema_creator(app: Litestar) -> _SchemaCreator:
                 True,
             )
         kwargs["prefer_alias"] = prefer_alias
+    type_plugins = _app_type_plugins(app) if "type_plugins" in _SCHEMA_CREATOR_PARAMS else ()
     if "type_plugins" in _SCHEMA_CREATOR_PARAMS:
-        type_plugin_cls = getattr(litestar_plugins, "TypePlugin", None)
-        get_configurable = getattr(app.plugins, "get_configurable", None)
-        if type_plugin_cls is not None and callable(get_configurable):
-            kwargs["type_plugins"] = get_configurable(type_plugin_cls)
+        kwargs["type_plugins"] = type_plugins
+    if "schema_mode" in _SCHEMA_CREATOR_PARAMS:
+        kwargs["schema_mode"] = schema_mode
+    if "plugin_configs_number" in _SCHEMA_CREATOR_PARAMS:
+        kwargs["plugin_configs_number"] = _plugin_configs_number(app, registry, type_plugins, schema_mode)
+    if "handler_type_encoders" in _SCHEMA_CREATOR_PARAMS:
+        kwargs["handler_type_encoders"] = app.type_encoders
     return _SchemaCreator(**kwargs)
+
+
+def schema_creator_for_mode(creator: _SchemaCreator, app: Litestar, mode: str) -> _SchemaCreator:
+    """Return a creator sharing ``creator.schema_registry`` configured for ``mode``."""
+    if "schema_mode" not in _SCHEMA_CREATOR_PARAMS or getattr(creator, "schema_mode", None) == mode:
+        return creator
+    replace_fn = getattr(creator, "replace", None)
+    if not callable(replace_fn):
+        return creator
+    type_plugins = tuple(getattr(creator, "type_plugins", ()))
+    plugin_configs_number = _plugin_configs_number(app, creator.schema_registry, type_plugins, mode)
+    return cast("_SchemaCreator", replace_fn(schema_mode=mode, plugin_configs_number=plugin_configs_number))
 
 
 def finalize_component_schemas(creator: _SchemaCreator) -> dict[str, Any]:
@@ -374,21 +509,34 @@ def normalize_schema(value: Any, null_fields: dict[int, set[str]] | None = None)
     return value.value if isinstance(value, Enum) else value
 
 
+def _resolve_schema_node(node: Schema | Reference, creator: _SchemaCreator) -> Schema | None:
+    if isinstance(node, Schema):
+        return node
+    try:
+        return creator.schema_registry.from_reference(node).schema
+    except ImproperlyConfiguredException:
+        return None
+
+
 def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) -> list[Any] | None:
     """Read declared examples without finalizing the native registry's reference names.
 
     A single-member ``Optional`` payload reads the examples declared on its non-null member.
     """
-    native: Schema | Reference = creator.for_field_definition(field)
-    if isinstance(native, Reference):
-        native = creator.schema_registry.from_reference(native).schema
-    while native.examples is None and native.example is None and native.all_of and len(native.all_of) == 1:
-        inner = native.all_of[0]
-        native = creator.schema_registry.from_reference(inner).schema if isinstance(inner, Reference) else inner
-    if native.examples is not None:
-        return list(native.examples)
-    if native.example is not None:
-        return [native.example]
+    native = _resolve_schema_node(creator.for_field_definition(field), creator)
+    while (
+        native is not None
+        and native.examples is None
+        and native.example is None
+        and native.all_of
+        and len(native.all_of) == 1
+    ):
+        native = _resolve_schema_node(native.all_of[0], creator)
+    if native is not None:
+        if native.examples is not None:
+            return list(native.examples)
+        if native.example is not None:
+            return [native.example]
     members = [inner for inner in field.inner_types if not inner.is_none_type] if field.is_optional else []
     if len(members) == 1:
         return declared_schema_examples(members[0], creator)
@@ -411,14 +559,15 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
 
 
 def is_undefined_default(value: Any, app: Litestar) -> bool:
-    """Return ``True`` for ``Empty``, ``msgspec.UNSET``, or any plugin undefined sentinel."""
-    return (
-        value is Empty
-        or value is msgspec.UNSET
-        or any(
-            isinstance(plugin, OpenAPISchemaPlugin) and plugin.is_undefined_sentinel(value)
-            for plugin in app.plugins.openapi
-        )
+    """Return ``True`` for ``Empty``, ``msgspec.UNSET``, ``PydanticUndefined``, or any plugin undefined sentinel."""
+    if value is Empty or value is msgspec.UNSET:
+        return True
+    pydantic_core = sys.modules.get("pydantic_core")
+    if pydantic_core is not None and value is getattr(pydantic_core, "PydanticUndefined", None):
+        return True
+    return any(
+        isinstance(plugin, OpenAPISchemaPlugin) and plugin.is_undefined_sentinel(value)
+        for plugin in app.plugins.openapi
     )
 
 

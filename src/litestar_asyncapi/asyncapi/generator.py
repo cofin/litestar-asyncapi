@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeVar, cast
 from urllib.parse import quote, unquote
 
 import msgspec
@@ -443,6 +443,7 @@ def _prepare_operations(
     """Order operations by their assembled contracts, including encoded literal examples."""
     prepared = []
     for operation in sorted(channel.operations, key=_definition_key):
+        schema_mode: Literal["decode", "encode"] = "encode" if operation.action == "send" else "decode"
         messages = [
             (
                 definition,
@@ -453,6 +454,7 @@ def _prepare_operations(
                     config=config,
                     provenance=getattr(operation, "provenance", channel.provenance),
                     message_traits=message_traits,
+                    schema_mode=schema_mode,
                 ),
             )
             for definition in sorted(operation.messages or [], key=_definition_key)
@@ -476,12 +478,13 @@ def _build_message(
     config: "AsyncAPIConfig",
     provenance: str,
     message_traits: dict[str, Any],
+    schema_mode: Literal["decode", "encode"] = "decode",
 ) -> Message:
 
     def schema(value: object | None) -> Any:
         if value is None or isinstance(value, (Schema, Reference, dict, bool, MultiFormatSchema)):
             return value
-        return schema_generator.generate(value, provenance=provenance)
+        return schema_generator.generate(value, provenance=provenance, mode=schema_mode)
 
     payload = schema(definition.payload)
     examples = definition.examples
