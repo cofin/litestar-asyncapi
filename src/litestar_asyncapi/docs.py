@@ -10,6 +10,7 @@ from litestar.exceptions import ImproperlyConfiguredException
 from litestar.openapi.plugins import JsonRenderPlugin, YamlRenderPlugin
 from litestar.serialization import decode_json
 
+from litestar_asyncapi._compat import handler_type_encoders
 from litestar_asyncapi.asyncapi.serialization import encode_document_json
 
 if TYPE_CHECKING:
@@ -81,7 +82,7 @@ def bootstrap_html(request: "Request[Any, Any, Any]", *, entry: str, options: di
         except (OSError, KeyError, ValueError):
             styles = '<p role="alert">Packaged documentation assets are missing. Use the JSON download.</p>'
     encoded = (
-        encode_document_json(config, request.route_handler.resolve_type_encoders())
+        encode_document_json(config, handler_type_encoders(request.route_handler))
         .decode("utf-8")
         .replace("<", "\\u003c")
     )

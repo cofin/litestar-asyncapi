@@ -7,11 +7,11 @@ from litestar.exceptions import ImproperlyConfiguredException
 from litestar.typing import FieldDefinition
 
 from litestar_asyncapi._compat import (
-    NativeDTOPayload,
+    DTOPayload,
     create_schema_creator,
     declared_schema_examples,
     finalize_component_schemas,
-    normalize_native_schema,
+    normalize_schema,
     resolve_annotation,
 )
 from litestar_asyncapi.asyncapi.schema_generation.dialect import to_asyncapi_schema
@@ -32,7 +32,7 @@ def _describe(type_or_field: Any) -> str:
         The class name for plain classes, otherwise the annotation's ``repr``.
     """
     annotation = type_or_field
-    if isinstance(annotation, NativeDTOPayload):
+    if isinstance(annotation, DTOPayload):
         annotation = annotation.field
     if isinstance(annotation, FieldDefinition):
         annotation = annotation.annotation
@@ -85,15 +85,15 @@ class AsyncAPISchemaGenerator:
         try:
             field = (
                 type_or_field.field
-                if isinstance(type_or_field, NativeDTOPayload)
+                if isinstance(type_or_field, DTOPayload)
                 else resolve_annotation(type_or_field, self._app)
             )
             native = (
                 type_or_field.create_schema(self._creator)
-                if isinstance(type_or_field, NativeDTOPayload)
+                if isinstance(type_or_field, DTOPayload)
                 else self._creator.for_field_definition(field)
             )
-            result = to_asyncapi_schema(normalize_native_schema(native, self._creator.null_fields))
+            result = to_asyncapi_schema(normalize_schema(native, self._creator.null_fields))
             if isinstance(result, dict):
                 origin = f"{_describe(field)} for {provenance or 'direct generation'}"
                 self._outputs.append((native, result, origin))
@@ -110,13 +110,11 @@ class AsyncAPISchemaGenerator:
         """Finalize native component names and update previously returned reference dictionaries."""
         components = finalize_component_schemas(self._creator)
         for native, output, _ in self._outputs:
-            converted = to_asyncapi_schema(normalize_native_schema(native, self._creator.null_fields))
+            converted = to_asyncapi_schema(normalize_schema(native, self._creator.null_fields))
             if isinstance(converted, dict):
                 output.clear()
                 output.update(converted)
-        normalized = {
-            name: normalize_native_schema(schema, self._creator.null_fields) for name, schema in components.items()
-        }
+        normalized = {name: normalize_schema(schema, self._creator.null_fields) for name, schema in components.items()}
         exported: dict[str, Any] = {}
         for name, schema in normalized.items():
             try:

@@ -1,8 +1,16 @@
+"""Integration tests for AsyncAPI documentation routes, guards, mounts, and renderers."""
+
 import pytest
-from litestar import Litestar
+from litestar import Litestar, Router, asgi, get
+from litestar.di import NamedDependency
+from litestar.exceptions import ImproperlyConfiguredException, NotAuthorizedException
+from litestar.plugins.pydantic import PydanticPlugin
 from litestar.testing import TestClient
+from litestar.types import Receive, Scope, Send
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
+from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, AsyncAPIUIRenderPlugin, JsonRenderPlugin, YamlRenderPlugin
+from tests.conftest import provide
 
 
 def test_docs_routes_exist_and_have_expected_media_types() -> None:
@@ -26,10 +34,10 @@ def test_docs_routes_exist_and_have_expected_media_types() -> None:
 
 
 def test_duplicate_renderer_paths_are_rejected() -> None:
-    from litestar_asyncapi.plugins import JsonRenderPlugin
-
     with pytest.raises(ValueError, match="Duplicate documentation"):
         DocsConfig(render_plugins=[JsonRenderPlugin(path="/same"), JsonRenderPlugin(path="/same/")])
+    with pytest.raises(ValueError, match="Duplicate documentation route path"):
+        DocsConfig(render_plugins=[JsonRenderPlugin(path="/schema"), YamlRenderPlugin(path="/schema/")])
 
 
 def test_docs_links_use_named_routes_and_external_bootstrap() -> None:
@@ -44,35 +52,28 @@ def test_docs_links_use_named_routes_and_external_bootstrap() -> None:
         assert client.get("/events/assets/bootstrap.js").status_code == 200
 
 
-def test_docs_guards_cover_schema_ui_playground_and_assets() -> None:
-    from litestar.exceptions import NotAuthorizedException
-
-    def guard(connection, handler) -> None:
-        if connection.headers.get("authorization") != "test-token":
+@pytest.mark.parametrize(
+    "path", ["/", "/asyncapi.json", "/asyncapi.yaml", "/playground", "/assets/bootstrap.js", "/assets/ui/manifest.json"]
+)
+def test_docs_guards_cover_schema_ui_playground_and_assets(path: str) -> None:
+    def guard(connection: object, handler: object) -> None:
+        if getattr(connection, "headers", {}).get("authorization") != "test-token":
             raise NotAuthorizedException
 
     app = Litestar(
         [], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(guards=[guard], yaml=True, interactive=True)))]
     )
     with TestClient(app) as client:
-        for path in (
-            "/",
-            "/asyncapi.json",
-            "/asyncapi.yaml",
-            "/playground",
-            "/assets/bootstrap.js",
-            "/assets/ui/manifest.json",
-        ):
-            assert client.get("/asyncapi" + path).status_code == 401
-            assert client.get("/asyncapi" + path, headers={"authorization": "test-token"}).status_code == 200
-        assert client.head("/asyncapi/assets/bootstrap.js").status_code == 401
-        assert client.get("/asyncapi/assets/../config.py", headers={"authorization": "test-token"}).status_code == 404
+        assert client.get("/asyncapi" + path).status_code == 401
+        assert client.get("/asyncapi" + path, headers={"authorization": "test-token"}).status_code == 200
+        if path == "/assets/bootstrap.js":
+            assert client.head("/asyncapi/assets/bootstrap.js").status_code == 401
+            assert (
+                client.get("/asyncapi/assets/../config.py", headers={"authorization": "test-token"}).status_code == 404
+            )
 
 
 def test_docs_under_asgi_mount_with_accumulated_root_path() -> None:
-    from litestar import asgi
-    from litestar.types import Receive, Scope, Send
-
     inner = Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(path="/events", interactive=True)))])
 
     @asgi("/service", is_mount=True, copy_scope=True)
@@ -80,7 +81,7 @@ def test_docs_under_asgi_mount_with_accumulated_root_path() -> None:
         scope["root_path"] = scope.get("root_path", "") + "/service"
         await inner(scope, receive, send)
 
-    outer = Litestar([mounted])
+    outer = Litestar([mounted], lifespan=[lambda _: inner.lifespan()])
     with TestClient(outer, root_path="/gateway") as client:
         response = client.get("/service/events/")
         assert response.status_code == 200
@@ -90,16 +91,11 @@ def test_docs_under_asgi_mount_with_accumulated_root_path() -> None:
 
 
 def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
-    from litestar import get
-    from litestar.di import NamedDependency, Provide
-
-    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
-
     class CustomRenderer(AsyncAPIRenderPlugin):
-        def render(self, request, openapi_schema) -> bytes:
+        def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
             return b"custom"
 
-        def receive_router(self, router) -> None:
+        def receive_router(self, router: Router) -> None:
             @get("/dependency", sync_to_thread=False)
             def dependency(token: NamedDependency[str]) -> dict[str, str]:
                 return {"token": token}
@@ -108,22 +104,13 @@ def test_docs_dependencies_are_available_to_native_renderer_routes() -> None:
 
     config = DocsConfig(
         render_plugins=[CustomRenderer(path="/custom", media_type="text/plain")],
-        dependencies={"token": Provide(lambda: "resolved", sync_to_thread=False)},
+        dependencies={"token": provide("token", lambda: "resolved", sync_to_thread=False)},
     )
     with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=config))])) as client:
         assert client.get("/asyncapi/dependency").json() == {"token": "resolved"}
 
 
-def test_distinct_renderers_cannot_claim_the_same_normalized_path() -> None:
-    from litestar_asyncapi.plugins import JsonRenderPlugin, YamlRenderPlugin
-
-    with pytest.raises(ValueError, match="Duplicate documentation route path"):
-        DocsConfig(render_plugins=[JsonRenderPlugin(path="/schema"), YamlRenderPlugin(path="/schema/")])
-
-
 def test_docs_under_native_nested_router() -> None:
-    from litestar import Router
-
     plugin = AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(enabled=False)))
     app = Litestar([Router("/service", route_handlers=[plugin.create_docs_router()])], plugins=[plugin])
     with TestClient(app, root_path="/gateway") as client:
@@ -135,8 +122,6 @@ def test_docs_under_native_nested_router() -> None:
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_second_plugin_in_one_app_is_rejected_at_startup(enabled: bool) -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
     public = AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(path="/public")))
     internal = AsyncAPIPlugin(AsyncAPIConfig(docs=DocsConfig(path="/internal", enabled=enabled)))
 
@@ -148,8 +133,6 @@ def test_second_plugin_in_one_app_is_rejected_at_startup(enabled: bool) -> None:
 
 
 def test_single_plugin_with_other_plugins_starts() -> None:
-    from litestar.plugins.pydantic import PydanticPlugin
-
     app = Litestar([], plugins=[PydanticPlugin(), AsyncAPIPlugin()])
     with TestClient(app) as client:
         assert client.get("/asyncapi/asyncapi.json").status_code == 200
@@ -164,9 +147,8 @@ def test_nested_docs_route_configuration(enabled: bool) -> None:
         assert client.get("/asyncapi/asyncapi.json").status_code == 404
 
 
-def test_split_404_fallback_without_root_renderer() -> None:
-    from litestar_asyncapi.plugins import JsonRenderPlugin
-
+@pytest.mark.parametrize("suffix", ["/asyncapi/missing.json", "/asyncapi/missing.yaml"])
+def test_split_404_fallback_without_root_renderer(suffix: str) -> None:
     config = DocsConfig(render_plugins=[JsonRenderPlugin(path="/schema.json")])
     with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=config))])) as client:
         root_missing = client.get("/asyncapi/")
@@ -179,15 +161,12 @@ def test_split_404_fallback_without_root_renderer() -> None:
         assert path_missing.headers["content-type"].startswith("text/html")
         assert "Error 404" in path_missing.text
 
-        for suffix in ("/asyncapi/missing.json", "/asyncapi/missing.yaml"):
-            ext_missing = client.get(suffix)
-            assert ext_missing.status_code == 404
-            assert "Error 404" not in ext_missing.text
+        ext_missing = client.get(suffix)
+        assert ext_missing.status_code == 404
+        assert "Error 404" not in ext_missing.text
 
 
 def test_empty_ui_path_and_concurrent_react_and_scalar_renderers() -> None:
-    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, AsyncAPIUIRenderPlugin
-
     empty_path_docs = DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(path="")])
     with TestClient(Litestar([], plugins=[AsyncAPIPlugin(AsyncAPIConfig(docs=empty_path_docs))])) as client:
         response = client.get("/asyncapi/")
@@ -209,7 +188,7 @@ def test_empty_ui_path_and_concurrent_react_and_scalar_renderers() -> None:
         assert "/asyncapi/scalar" in react.text
         assert "/asyncapi/" in scalar.text
 
-    class ui(AsyncAPIRenderPlugin):  # noqa: N801
+    class ui(AsyncAPIRenderPlugin):
         def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
             return b"custom"
 

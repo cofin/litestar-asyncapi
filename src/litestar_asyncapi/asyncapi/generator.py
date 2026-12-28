@@ -12,7 +12,7 @@ import msgspec
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import NativeDTOPayload, resolve_annotation
+from litestar_asyncapi._compat import DTOPayload, resolve_annotation
 from litestar_asyncapi.asyncapi.datastructures import (
     SOURCE_EXTENSION,
     SOURCE_MARKERS,
@@ -488,13 +488,13 @@ def _build_message(
     if (
         examples is None
         and definition.payload is not None
-        and not isinstance(definition.payload, (Schema, Reference, dict, bool, MultiFormatSchema, NativeDTOPayload))
+        and not isinstance(definition.payload, (Schema, Reference, dict, bool, MultiFormatSchema, DTOPayload))
     ):
         examples = schema_generator.declared_examples(definition.payload)
         if examples is None:
             example = generate_example(resolve_annotation(definition.payload, app), config=config, app=app)
             examples = [example] if example is not UNSET else None
-    if examples is None and isinstance(definition.payload, NativeDTOPayload) and config.create_examples:
+    if examples is None and isinstance(definition.payload, DTOPayload) and config.create_examples:
         warnings.warn(
             f"Omitting automatic AsyncAPI example for native DTO at {provenance}; provide an explicit transferred example",
             stacklevel=2,
@@ -559,7 +559,7 @@ def _definition_key(value: Any) -> str:
                 "extra": stable(item.extra),
                 "kwarg": stable(item.kwarg_definition),
             }
-        elif isinstance(item, NativeDTOPayload):
+        elif isinstance(item, DTOPayload):
             result = [stable(item.field), stable(item.dto), stable(item.dto.config)]
         elif isinstance(item, type):
             result = f"{item.__module__}.{item.__qualname__}"

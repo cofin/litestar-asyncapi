@@ -1,3 +1,4 @@
+import warnings
 from copy import deepcopy
 
 import pytest
@@ -364,8 +365,6 @@ def test_derived_server_name_collision_raises_naming_both_sources() -> None:
 
 
 def test_openapi_components_none_and_incomplete_oauth_flows_warn_once() -> None:
-    import warnings
-
     none_components_app = Litestar(openapi_config=openapi_config(components=None))
     assert (
         AsyncAPIGenerator(none_components_app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"] == {}

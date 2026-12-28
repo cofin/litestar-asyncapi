@@ -33,7 +33,8 @@ AsyncAPI 3 uses JSON Schema Draft07 for inline schemas, so the generated schema
 is converted to Draft07. A schema construct with no Draft07 equivalent, such as a
 dynamic reference, raises an error that names its location.
 
-Optional fields keep their ``null`` alternative and their default. Model
+Optional fields keep their ``null`` alternative and their default (``{"type":
+["integer", "null"]}`` on Litestar 3 and ``oneOf`` on Litestar 2). Model
 aliases, msgspec array-like structs, recursive models, and DTO transfer shapes
 produce the shape that goes over the wire.
 
@@ -65,10 +66,10 @@ Explicit examples pass through the application's type encoders, so they look lik
 real messages. An empty list means no examples, and ``null`` values are kept.
 Generated examples are random; prefer explicit ones for documentation that
 should not change between builds, and for tuples, which the console cannot fill
-in by itself. Litestar's example factory can need Pydantic: if
+in by itself. Automatic example generation uses Polyfactory: if
 ``create_examples=True`` raises ``MissingDependencyException``, install
-``litestar[pydantic]``. When a type has constraints the factory cannot honor,
-the message gets no generated example and a warning is raised.
+``litestar-asyncapi[examples]``. When a type has constraints the factory cannot
+honor, the message gets no generated example and a warning is raised.
 
 Custom types
 ------------

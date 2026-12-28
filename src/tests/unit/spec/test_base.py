@@ -1,22 +1,23 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from litestar_asyncapi.spec.base import BaseSchemaObject
+from litestar_asyncapi.spec import Schema
+from litestar_asyncapi.spec.base import UNSET, BaseSchemaObject, _normalize_value
 
 
 @dataclass(slots=True)
-class _Dummy(BaseSchemaObject):
+class DummySchema(BaseSchemaObject):
     snake_case: int
     ref: str
     schema_type: str
     parameter_in: str
     aliased: str = field(metadata={"alias": "x-aliased"})
-    nested: "_Dummy | None" = None
+    nested: "DummySchema | None" = None
     items: "list[Any] | None" = None
 
 
 def test_to_schema_normalizes_keys_and_values() -> None:
-    dummy = _Dummy(
+    dummy = DummySchema(
         snake_case=1,
         ref="#/components/schemas/Foo",
         schema_type="object",
@@ -35,10 +36,10 @@ def test_to_schema_normalizes_keys_and_values() -> None:
 
 
 def test_to_schema_serializes_nested_objects() -> None:
-    nested = _Dummy(
+    nested = DummySchema(
         snake_case=2, ref="#/components/schemas/Bar", schema_type="string", parameter_in="path", aliased="y"
     )
-    dummy = _Dummy(
+    dummy = DummySchema(
         snake_case=1,
         ref="#/components/schemas/Foo",
         schema_type="object",
@@ -53,9 +54,6 @@ def test_to_schema_serializes_nested_objects() -> None:
 
 
 def test_normalize_value_shallow_dataclass_and_unset_omission() -> None:
-    from litestar_asyncapi.spec import Schema
-    from litestar_asyncapi.spec.base import UNSET, _normalize_value
-
     @dataclass
     class Wrapper:
         nested: Schema

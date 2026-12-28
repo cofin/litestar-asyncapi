@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING, Any
 from litestar import Litestar
 from litestar.exceptions import MissingDependencyException, SerializationException
 from litestar.params import KwargDefinition
+from litestar.types import Empty
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import is_undefined_default, native_example_value
+from litestar_asyncapi._compat import example_value, is_undefined_default, kwarg_default
 from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.spec import MessageExample
 from litestar_asyncapi.spec.base import UNSET
@@ -77,15 +78,16 @@ def generate_example(
     app = app if app is not None else Litestar([])
     try:
         kwarg = field_definition.kwarg_definition
-        if isinstance(kwarg, KwargDefinition) and not is_undefined_default(kwarg.default, app):
-            candidate = kwarg.default
+        default_from_kwarg = kwarg_default(kwarg) if isinstance(kwarg, KwargDefinition) else Empty
+        if not is_undefined_default(default_from_kwarg, app):
+            candidate = default_from_kwarg
         elif not is_undefined_default(field_definition.default, app):
             candidate = field_definition.default
         elif isinstance(kwarg, KwargDefinition) and kwarg.enum:
             candidate = kwarg.enum[0]
         else:
             _check_constraints(kwarg)
-            candidate = native_example_value(field_definition, app=app)
+            candidate = example_value(field_definition, app=app)
         return normalize_json_value(candidate, app.type_encoders)
     except MissingDependencyException:
         raise

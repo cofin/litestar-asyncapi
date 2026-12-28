@@ -1,10 +1,36 @@
-from dataclasses import dataclass
+"""Unit tests for native schema generation through Litestar's SchemaCreator."""
 
+import importlib
+import inspect
+import typing
+from dataclasses import dataclass, make_dataclass
+from typing import Annotated, Any, Literal
+
+import attrs
 import msgspec
 import pytest
+from litestar import Litestar, WebSocket, post, websocket, websocket_listener
+from litestar.channels import ChannelsPlugin
+from litestar.channels.backends.memory import MemoryChannelsBackend
+from litestar.enums import ParamType
+from litestar.exceptions import ImproperlyConfiguredException
+from litestar.openapi.spec import Parameter as OpenAPIParameter
+from litestar.openapi.spec import Reference as OpenAPIReference
+from litestar.openapi.spec import Schema as OpenAPISchema
+from litestar.params import JSONBody, KwargDefinition
+from litestar.plugins import OpenAPISchemaPlugin
+from litestar.plugins.pydantic import PydanticPlugin
 from litestar.typing import FieldDefinition
+from pydantic import BaseModel, Field
+from typing_extensions import TypedDict
 
+from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, asyncapi_message, asyncapi_operation
+from litestar_asyncapi._compat import IS_LITESTAR_V2, iter_channels_plugins, normalize_schema
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
+from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
+from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references, _default_app
+from litestar_asyncapi.spec import MultiFormatSchema
 
 
 @dataclass
@@ -18,6 +44,16 @@ class Parent(msgspec.Struct):
 
 class Child(Parent, rename="camel", tag="child"):
     user_name: str
+
+
+@dataclass
+class Left:
+    right: "Right | None" = None
+
+
+@dataclass
+class Right:
+    left: "Left | None" = None
 
 
 def test_recursive_dataclass_succeeds() -> None:
@@ -37,16 +73,6 @@ def test_msgspec_inheritance_alias_and_tag() -> None:
     assert schema["properties"]["type"]["const"] == "child"
 
 
-@dataclass
-class Left:
-    right: "Right | None" = None
-
-
-@dataclass
-class Right:
-    left: "Left | None" = None
-
-
 def test_mutual_recursion_and_finalized_references() -> None:
     generator = AsyncAPISchemaGenerator()
     root = generator.generate(Left)
@@ -57,8 +83,6 @@ def test_mutual_recursion_and_finalized_references() -> None:
 
 
 def test_same_short_names_update_early_references() -> None:
-    from dataclasses import make_dataclass
-
     first = make_dataclass("Model", [("first", int)])
     second = make_dataclass("Model", [("second", str)])
     first.__module__ = "first.models"
@@ -73,7 +97,15 @@ def test_same_short_names_update_early_references() -> None:
     assert components[second_ref["$ref"].split("/")[-1]]["properties"]["second"]["type"] == "string"
 
 
-def test_nested_and_empty_tuple_cardinality() -> None:
+def test_tuple_fixed_variadic_and_empty_mapping() -> None:
+    generator = AsyncAPISchemaGenerator()
+    assert generator.generate(tuple[int, str]) == {
+        "type": "array",
+        "items": [{"type": "integer"}, {"type": "string"}],
+        "minItems": 2,
+        "maxItems": 2,
+    }
+    assert generator.generate(tuple[int, ...]) == {"type": "array", "items": {"type": "integer"}}
 
     @dataclass
     class Tuples:
@@ -81,7 +113,6 @@ def test_nested_and_empty_tuple_cardinality() -> None:
         empty: tuple[()]
         variadic: tuple[int, ...]
 
-    generator = AsyncAPISchemaGenerator()
     generator.generate(Tuples)
     properties = next(iter(generator.components().values()))["properties"]
     assert properties["fixed"]["minItems"] == properties["fixed"]["maxItems"] == 2
@@ -89,7 +120,6 @@ def test_nested_and_empty_tuple_cardinality() -> None:
     assert "maxItems" not in properties["variadic"]
     assert generator.generate(tuple[()])["maxItems"] == 0
     assert "maxItems" not in generator.generate(tuple)
-    import importlib
 
     aliases = vars(importlib.import_module("typing"))
     assert "maxItems" not in generator.generate(aliases["Tuple"])
@@ -103,8 +133,7 @@ def test_array_like_struct_uses_wire_order_and_accepts_default_tail() -> None:
 
     generator = AsyncAPISchemaGenerator()
     root = generator.generate(ArrayMessage)
-    schemas = generator.components()
-    schema = next(iter(schemas.values()))
+    schema = next(iter(generator.components().values()))
     assert schema["type"] == "array"
     assert [item.get("const", item.get("type")) for item in schema["items"]] == ["message", "integer", "string"]
     assert schema["minItems"] == 2
@@ -127,10 +156,6 @@ def test_array_like_struct_can_forbid_extra_items() -> None:
 
 
 def test_pydantic_aliases_and_constraints() -> None:
-    from litestar import Litestar
-    from litestar.plugins.pydantic import PydanticPlugin
-    from pydantic import BaseModel, Field
-
     class Model(BaseModel):
         user_name: str = Field(alias="userName", min_length=2)
         count: int = Field(gt=0)
@@ -143,9 +168,6 @@ def test_pydantic_aliases_and_constraints() -> None:
 
 
 def test_attrs_and_typed_dict_models() -> None:
-    import attrs
-    from typing_extensions import TypedDict
-
     @attrs.define
     class AttrsModel:
         value: int
@@ -162,13 +184,9 @@ def test_attrs_and_typed_dict_models() -> None:
 
 
 def test_native_constraints_containers_and_literals() -> None:
-    from typing import Literal
-
-    from litestar.params import Parameter
-
     generator = AsyncAPISchemaGenerator()
     schema = generator.generate(
-        FieldDefinition.from_annotation(str, kwarg_definition=Parameter(min_length=2, max_length=5))
+        FieldDefinition.from_annotation(str, kwarg_definition=KwargDefinition(min_length=2, max_length=5))
     )
     assert schema["minLength"] == 2 and schema["maxLength"] == 5
     assert generator.generate(list[int])["items"] == {"type": "integer"}
@@ -178,25 +196,22 @@ def test_native_constraints_containers_and_literals() -> None:
 
 
 def test_application_plugin_works_with_openapi_disabled_and_preserves_literals() -> None:
-    from litestar import Litestar
-    from litestar.openapi.spec import Schema
-    from litestar.plugins import OpenAPISchemaPlugin
-
     class Custom:
         pass
 
     class CustomPlugin(OpenAPISchemaPlugin):
-        def is_plugin_supported_field(self, field_definition):
+        def is_plugin_supported_field(self, field_definition: FieldDefinition) -> bool:
             return field_definition.annotation is Custom
 
-        def to_openapi_schema(self, field_definition, schema_creator):
-            return Schema(
-                default={"nested": {"value": None}}, examples=[{"value": None}], prefix_items=[Schema(type="integer")]
+        def to_openapi_schema(self, field_definition: FieldDefinition, schema_creator: Any) -> OpenAPISchema:
+            return OpenAPISchema(
+                default={"nested": {"value": None}},
+                examples=[{"value": None}],
+                prefix_items=[OpenAPISchema(type="integer")],
             )
 
     app = Litestar([], openapi_config=None, plugins=[CustomPlugin()], signature_namespace={"Payload": Custom})
-    generator = AsyncAPISchemaGenerator(app)
-    assert generator.generate("Payload") == {
+    assert AsyncAPISchemaGenerator(app).generate("Payload") == {
         "default": {"nested": {"value": None}},
         "examples": [{"value": None}],
         "items": [{"type": "integer"}],
@@ -204,8 +219,6 @@ def test_application_plugin_works_with_openapi_disabled_and_preserves_literals()
 
 
 def test_generation_registry_is_independent_from_application_openapi() -> None:
-    from litestar import Litestar
-
     app = Litestar([])
     before = app.openapi_schema.to_schema()
     first = AsyncAPISchemaGenerator(app)
@@ -216,20 +229,15 @@ def test_generation_registry_is_independent_from_application_openapi() -> None:
 
 
 def test_unsupported_native_output_has_payload_and_handler_context() -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-    from litestar.openapi.spec import Schema
-    from litestar.plugins import OpenAPISchemaPlugin
-
     class Unsupported:
         pass
 
     class CustomPlugin(OpenAPISchemaPlugin):
-        def is_plugin_supported_field(self, field_definition):
+        def is_plugin_supported_field(self, field_definition: FieldDefinition) -> bool:
             return field_definition.annotation is Unsupported
 
-        def to_openapi_schema(self, field_definition, schema_creator):
-            return Schema(min_contains=2)
+        def to_openapi_schema(self, field_definition: FieldDefinition, schema_creator: Any) -> OpenAPISchema:
+            return OpenAPISchema(min_contains=2)
 
     generator = AsyncAPISchemaGenerator(Litestar([], plugins=[CustomPlugin()]))
     with pytest.raises(ImproperlyConfiguredException, match=r"Unsupported.*handler.*minContains"):
@@ -237,10 +245,7 @@ def test_unsupported_native_output_has_payload_and_handler_context() -> None:
 
 
 def test_generation_error_has_one_status_prefix_and_short_annotation() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-    from litestar.params import Parameter
-
-    field = FieldDefinition.from_annotation(int, kwarg_definition=Parameter(schema_extra={"min_contains": 2}))
+    field = FieldDefinition.from_annotation(int, kwarg_definition=KwargDefinition(schema_extra={"min_contains": 2}))
     with pytest.raises(ImproperlyConfiguredException) as error:
         AsyncAPISchemaGenerator().generate(field, provenance="handler /events")
     message = str(error.value)
@@ -250,14 +255,9 @@ def test_generation_error_has_one_status_prefix_and_short_annotation() -> None:
 
 
 def test_component_export_error_names_only_the_payloads_that_reach_it() -> None:
-    from typing import Annotated
-
-    from litestar.exceptions import ImproperlyConfiguredException
-    from litestar.params import Parameter
-
     @dataclass
     class Broken:
-        values: Annotated[list[int], Parameter(schema_extra={"min_contains": 2})]
+        values: Annotated[list[int], KwargDefinition(schema_extra={"min_contains": 2})]
 
     @dataclass
     class Holder:
@@ -280,8 +280,6 @@ def test_component_export_error_names_only_the_payloads_that_reach_it() -> None:
 
 
 def test_unresolved_namespace_has_payload_and_handler_context() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
     with pytest.raises(ImproperlyConfiguredException, match=r"MissingPayload.*events"):
         AsyncAPISchemaGenerator().generate("MissingPayload", provenance="events")
 
@@ -309,7 +307,12 @@ def test_null_default_is_recorded_only_on_the_optional_field() -> None:
     generator = AsyncAPISchemaGenerator()
     generator.generate(Nullable)
     properties = next(iter(generator.components().values()))["properties"]
-    assert properties["value"] == {"oneOf": [{"type": "integer"}, {"type": "null"}], "default": None}
+    expected_value = (
+        {"oneOf": [{"type": "integer"}, {"type": "null"}], "default": None}
+        if IS_LITESTAR_V2
+        else {"type": ["integer", "null"], "default": None}
+    )
+    assert properties["value"] == expected_value
     assert properties["choice"]["default"] is None
     assert all("default" not in member for member in properties["choice"]["oneOf"])
     assert properties["counted"]["default"] == 3
@@ -328,30 +331,25 @@ def test_array_like_required_position_after_default() -> None:
         msgspec.json.decode(b"[1]", type=Ordered)
 
 
-def test_application_tuple_and_struct_plugins_override_native_shapes() -> None:
-    from litestar import Litestar
-    from litestar.openapi.spec import Schema
-    from litestar.plugins import OpenAPISchemaPlugin
+class _OverrideArrayMessage(msgspec.Struct, array_like=True):
+    value: int
 
-    class ArrayMessage(msgspec.Struct, array_like=True):
-        value: int
 
+@pytest.mark.parametrize("annotation", [tuple[int, str], _OverrideArrayMessage])
+def test_application_tuple_and_struct_plugins_override_native_shapes(annotation: Any) -> None:
     class OverridePlugin(OpenAPISchemaPlugin):
-        def is_plugin_supported_field(self, field_definition):
-            return field_definition.annotation in (tuple[int, str], ArrayMessage)
+        def is_plugin_supported_field(self, field_definition: FieldDefinition) -> bool:
+            return field_definition.annotation in (tuple[int, str], _OverrideArrayMessage)
 
-        def to_openapi_schema(self, field_definition, schema_creator):
-            return Schema(type="string", pattern="custom")
+        def to_openapi_schema(self, field_definition: FieldDefinition, schema_creator: Any) -> OpenAPISchema:
+            return OpenAPISchema(type="string", pattern="custom")
 
     generator = AsyncAPISchemaGenerator(Litestar([], plugins=[OverridePlugin()]))
-    for annotation in (tuple[int, str], ArrayMessage):
-        assert generator.generate(annotation) == {"type": "string", "pattern": "custom"}
+    assert generator.generate(annotation) == {"type": "string", "pattern": "custom"}
     assert generator.components() == {}
 
 
 def test_unresolved_nested_local_forward_reference_has_context() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
     @dataclass
     class LocalNode:
         value: "LocalNode"
@@ -361,49 +359,36 @@ def test_unresolved_nested_local_forward_reference_has_context() -> None:
 
 
 def test_tuple_bounds_intersect_annotation_constraints() -> None:
-    from litestar.params import Parameter
-
-    field = FieldDefinition.from_annotation(tuple[int, str], kwarg_definition=Parameter(min_items=3, max_items=4))
+    field = FieldDefinition.from_annotation(tuple[int, str], kwarg_definition=KwargDefinition(min_items=3, max_items=4))
     schema = AsyncAPISchemaGenerator().generate(field)
     assert schema["minItems"] == 3
     assert schema["maxItems"] == 2
 
 
 def test_tuple_zero_maximum_is_not_dropped() -> None:
-    from litestar.params import Parameter
-
-    field = FieldDefinition.from_annotation(tuple[int], kwarg_definition=Parameter(max_items=0))
+    field = FieldDefinition.from_annotation(tuple[int], kwarg_definition=KwargDefinition(max_items=0))
     schema = AsyncAPISchemaGenerator().generate(field)
     assert schema["minItems"] == 1
     assert schema["maxItems"] == 0
 
 
-def test_constrained_variadic_tuple_keeps_item_type() -> None:
-    import typing
-
-    from litestar.params import Parameter
-
-    generator = AsyncAPISchemaGenerator()
-    for annotation in (tuple[int, ...], vars(typing)["Tuple"][int, ...]):
-        field = FieldDefinition.from_annotation(annotation, kwarg_definition=Parameter(min_items=1, max_items=3))
-        assert generator.generate(field) == {
-            "type": "array",
-            "items": {"type": "integer"},
-            "minItems": 1,
-            "maxItems": 3,
-        }
+@pytest.mark.parametrize("annotation", [tuple[int, ...], vars(typing)["Tuple"][int, ...]])
+def test_constrained_variadic_tuple_keeps_item_type(annotation: Any) -> None:
+    field = FieldDefinition.from_annotation(annotation, kwarg_definition=KwargDefinition(min_items=1, max_items=3))
+    assert AsyncAPISchemaGenerator().generate(field) == {
+        "type": "array",
+        "items": {"type": "integer"},
+        "minItems": 1,
+        "maxItems": 3,
+    }
 
 
 def test_zero_bounds_are_not_dropped() -> None:
-    from typing import Annotated
-
-    from litestar.params import Parameter
-
     @dataclass
     class Empty:
-        items: Annotated[list[int], Parameter(max_items=0)]
-        text: Annotated[str, Parameter(min_length=0, max_length=0)]
-        values: Annotated[tuple[int, ...], Parameter(min_items=0, max_items=0)]
+        items: Annotated[list[int], KwargDefinition(max_items=0)]
+        text: Annotated[str, KwargDefinition(min_length=0, max_length=0)]
+        values: Annotated[tuple[int, ...], KwargDefinition(min_items=0, max_items=0)]
 
     generator = AsyncAPISchemaGenerator()
     generator.generate(Empty)
@@ -411,40 +396,30 @@ def test_zero_bounds_are_not_dropped() -> None:
     assert properties["items"]["maxItems"] == 0
     assert properties["text"]["minLength"] == properties["text"]["maxLength"] == 0
     assert properties["values"]["minItems"] == properties["values"]["maxItems"] == 0
-    field = FieldDefinition.from_annotation(list[str], kwarg_definition=Parameter(min_items=0))
+    field = FieldDefinition.from_annotation(list[str], kwarg_definition=KwargDefinition(min_items=0))
     assert generator.generate(field)["minItems"] == 0
 
 
 def test_native_projection_honors_excluded_fields() -> None:
-    from dataclasses import dataclass
-
-    from litestar.openapi.spec import Schema
-
-    from litestar_asyncapi._compat import normalize_native_schema
-
     @dataclass
-    class FilteredSchema(Schema):
+    class FilteredSchema(OpenAPISchema):
         internal: str = "private"
 
         @property
-        def _exclude_fields(self):
+        def _exclude_fields(self) -> set[str]:
             return {"internal"}
 
-    assert normalize_native_schema(FilteredSchema(default={"value": None})) == {"default": {"value": None}}
+    assert normalize_schema(FilteredSchema(default={"value": None})) == {"default": {"value": None}}
 
 
 def test_native_projection_uses_aliases_and_references() -> None:
-    from litestar.openapi.spec import Reference, Schema
-
-    from litestar_asyncapi._compat import normalize_native_schema
-
-    schema = Schema(
-        one_of=[Reference(ref="#/$defs/Item")],
-        schema_not=Schema(max_items=0),
-        prefix_items=[Schema(min_length=1)],
-        property_names=Schema(pattern="^[a-z]+$"),
+    schema = OpenAPISchema(
+        one_of=[OpenAPIReference(ref="#/$defs/Item")],
+        schema_not=OpenAPISchema(max_items=0),
+        prefix_items=[OpenAPISchema(min_length=1)],
+        property_names=OpenAPISchema(pattern="^[a-z]+$"),
     )
-    assert normalize_native_schema(schema) == {
+    assert normalize_schema(schema) == {
         "oneOf": [{"$ref": "#/$defs/Item"}],
         "not": {"maxItems": 0},
         "prefixItems": [{"minLength": 1}],
@@ -453,30 +428,17 @@ def test_native_projection_uses_aliases_and_references() -> None:
 
 
 def test_explicit_multiformat_bypasses_native_dialect_conversion() -> None:
-    from litestar_asyncapi.spec import MultiFormatSchema
-
     schema = MultiFormatSchema("application/schema+json;version=draft-2020-12", {"unevaluatedProperties": False})
     assert AsyncAPISchemaGenerator().generate(schema) == schema.to_schema()
 
 
 @pytest.mark.parametrize("keyword", ["const", "default"])
 def test_explicit_schema_extra_null_preserves_presence(keyword: str) -> None:
-    from typing import Any
-
-    from litestar.params import Parameter
-
-    field = FieldDefinition.from_annotation(Any, kwarg_definition=Parameter(schema_extra={keyword: None}))
+    field = FieldDefinition.from_annotation(Any, kwarg_definition=KwargDefinition(schema_extra={keyword: None}))
     assert AsyncAPISchemaGenerator().generate(field) == {keyword: None}
 
 
 def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None:
-    from typing import Literal
-
-    from litestar import Litestar, WebSocket, websocket, websocket_listener
-
-    from litestar_asyncapi import AsyncAPIConfig, asyncapi_message, asyncapi_operation
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_listener("/literal")
     async def listener(data: Literal[1] | None) -> None:
         return None
@@ -487,22 +449,14 @@ def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None
     async def decorated(socket: WebSocket) -> None:
         return None
 
-    app = Litestar([listener, decorated])
-    document = AsyncAPIGenerator(app=app, config=AsyncAPIConfig()).build_schema()
-    for channel in document["channels"].values():
-        payload = next(iter(channel["messages"].values()))["payload"]
-        assert set(payload["type"]) == {"integer", "null"}
+    document = AsyncAPIGenerator(app=Litestar([listener, decorated]), config=AsyncAPIConfig()).build_schema()
+    assert all(
+        set(next(iter(channel["messages"].values()))["payload"]["type"]) == {"integer", "null"}
+        for channel in document["channels"].values()
+    )
 
 
 def test_component_schema_names_match_litestar_openapi_names() -> None:
-    from dataclasses import make_dataclass
-
-    from litestar import Litestar, post, websocket_listener
-    from litestar.params import JSONBody
-    from pydantic import BaseModel
-
-    from litestar_asyncapi import AsyncAPIPlugin
-
     class Address(BaseModel):
         city: str
 
@@ -533,42 +487,26 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
 
 
 def test_native_projection_aligns_in_and_not_and_evaluates_exclude_once() -> None:
-    from dataclasses import dataclass
-
-    from litestar.enums import ParamType
-    from litestar.openapi.spec import Parameter, Schema
-
-    from litestar_asyncapi._compat import normalize_native_schema
-
     calls = 0
 
     @dataclass
-    class CountingSchema(Schema):
+    class CountingSchema(OpenAPISchema):
         internal: str = "secret"
 
         @property
-        def _exclude_fields(self):
+        def _exclude_fields(self) -> set[str]:
             nonlocal calls
             calls += 1
             return {"internal"}
 
-    param = Parameter(name="q", param_in=ParamType.QUERY)
-    assert normalize_native_schema(param)["in"] == "query"
-    assert normalize_native_schema(Schema(schema_not=Schema())) == {"not": {}}
-    assert normalize_native_schema(CountingSchema(type="string")) == {"type": "string"}
+    param = OpenAPIParameter(name="q", param_in=ParamType.QUERY)
+    assert normalize_schema(param)["in"] == "query"
+    assert normalize_schema(OpenAPISchema(schema_not=OpenAPISchema())) == {"not": {}}
+    assert normalize_schema(CountingSchema(type="string")) == {"type": "string"}
     assert calls == 1
 
 
 def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
-    import inspect
-
-    from litestar import Litestar
-    from litestar.channels import ChannelsPlugin
-    from litestar.channels.backends.memory import MemoryChannelsBackend
-
-    from litestar_asyncapi._compat import iter_channels_plugins
-    from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
-
     assert "schema_registry" not in inspect.getsource(schema_module)
     first = ChannelsPlugin(MemoryChannelsBackend(), channels=["first"])
     second = ChannelsPlugin(MemoryChannelsBackend(), channels=["second"])
@@ -577,12 +515,6 @@ def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
 
 
 def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cache() -> None:
-    from typing import Annotated
-
-    from litestar.params import Parameter
-
-    from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references, _default_app
-
     class Row(msgspec.Struct, array_like=True):
         code: int
         label: str
@@ -590,8 +522,8 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
     class Holder(msgspec.Struct):
         first: Row
         second: Row
-        opt_ge_le: Annotated[int | None, Parameter(ge=0, le=0)] = None
-        opt_gt_lt: Annotated[float | None, Parameter(gt=0, lt=0)] = None
+        opt_ge_le: Annotated[int | None, KwargDefinition(ge=0, le=0)] = None
+        opt_gt_lt: Annotated[float | None, KwargDefinition(gt=0, lt=0)] = None
 
     gen = AsyncAPISchemaGenerator()
     holder_schema = gen.generate(Holder)

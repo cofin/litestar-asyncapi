@@ -4,6 +4,7 @@ from litestar.exceptions import ImproperlyConfiguredException
 from litestar.response import ServerSentEvent
 from litestar.routes import HTTPRoute
 
+from litestar_asyncapi._compat import should_include_handler
 from litestar_asyncapi.asyncapi.datastructures import (
     DiscoveredChannel,
     DiscoveredOperation,
@@ -131,6 +132,4 @@ def _is_server_sent_event_handler(handler: "HTTPRouteHandler") -> bool:
     Returns:
         ``True`` for documented Server-Sent Event handlers.
     """
-    return (
-        handler.parsed_fn_signature.return_type.is_subclass_of(ServerSentEvent) and handler.resolve_include_in_schema()
-    )
+    return handler.parsed_fn_signature.return_type.is_subclass_of(ServerSentEvent) and should_include_handler(handler)

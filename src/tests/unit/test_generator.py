@@ -1,38 +1,55 @@
+import re
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from decimal import Decimal
+from enum import Enum
 from typing import TYPE_CHECKING
+from uuid import UUID
 
+import msgspec
 import pytest
+from litestar import Litestar, WebSocket, websocket, websocket_listener
+from litestar.channels.backends.memory import MemoryChannelsBackend
+from litestar.channels.plugin import ChannelsPlugin
+from litestar.exceptions import ImproperlyConfiguredException
+from litestar.handlers.websocket_handlers.stream import websocket_stream
 
-from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-from litestar_asyncapi.spec import AsyncAPI, OperationAction, Reference, Schema, SchemaType
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
-
-    from litestar import WebSocket
+from litestar_asyncapi import (
+    AsyncAPIConfig,
+    AsyncAPIPlugin,
+    ChannelDefinition,
+    MessageDefinition,
+    OperationDefinition,
+    ReplyDefinition,
+    asyncapi_message,
+)
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator, _definition_key, _infer_content_type
+from litestar_asyncapi.spec import (
+    AsyncAPI,
+    Components,
+    MultiFormatSchema,
+    OperationAction,
+    Reference,
+    Schema,
+    SchemaType,
+)
 
 
 def test_generator_builds_document_with_channels_and_operations() -> None:
-    from litestar import Litestar, websocket_listener
-    from litestar.handlers.websocket_handlers.stream import websocket_stream
-
     @dataclass
     class Payload:
         value: int
 
     @websocket_listener("/listen", signature_namespace={"Payload": Payload})
-    async def listener(socket: "WebSocket", data: Payload) -> Payload:
+    async def listener(socket: WebSocket, data: Payload) -> Payload:
         raise RuntimeError
 
     @websocket_stream("/stream", signature_namespace={"Payload": Payload})
-    async def stream() -> "AsyncGenerator[Payload, None]":
+    async def stream() -> AsyncGenerator[Payload, None]:
         if TYPE_CHECKING:  # pragma: no cover
             yield Payload(value=1)
 
     app = Litestar(route_handlers=[listener, stream])
-
-    from litestar_asyncapi import AsyncAPIConfig
-
     config = AsyncAPIConfig(title="Test", version="1.0.0", description="desc")
     document = AsyncAPIGenerator(app=app, config=config).build_asyncapi()
 
@@ -49,34 +66,20 @@ def test_generator_builds_document_with_channels_and_operations() -> None:
     assert isinstance(receive.messages[0], Reference)
     channel = document.channels["/listen"]
     assert channel.messages is not None
-    message_key = receive.messages[0].ref.split("/")[-1]
-    assert message_key in channel.messages
+    assert receive.messages[0].ref.split("/")[-1] in channel.messages
 
 
 def test_generator_ensures_unique_operation_ids_for_channels_plugin() -> None:
-    from litestar import Litestar
-    from litestar.channels.backends.memory import MemoryChannelsBackend
-    from litestar.channels.plugin import ChannelsPlugin
-
-    from litestar_asyncapi import AsyncAPIConfig
-
     plugin = ChannelsPlugin(MemoryChannelsBackend(), channels=["news", "alerts"], create_ws_route_handlers=False)
     app = Litestar(route_handlers=[], plugins=[plugin])
     config = AsyncAPIConfig(include_websocket_routes=False, include_channels_plugin=True)
 
-    document = AsyncAPIGenerator(app=app, config=config).build_asyncapi()
-    operation_ids = list(document.operations)
-
+    operation_ids = list(AsyncAPIGenerator(app=app, config=config).build_asyncapi().operations)
     assert all(operation_ids)
     assert len(operation_ids) == len(set(operation_ids))
 
 
 def test_conflicting_discovered_channels_do_not_overwrite() -> None:
-    from litestar import Litestar, websocket_listener
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig
-
     @websocket_listener("/same")
     async def first(data: str) -> None:
         return None
@@ -104,11 +107,6 @@ def test_conflicting_discovered_channels_do_not_overwrite() -> None:
 def test_message_content_type_is_inferred_only_for_structured_payloads(
     payload: Schema | Reference, content_type: str | None
 ) -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import Components
-
     config = AsyncAPIConfig(
         components=Components(schemas={"User": Schema(type=SchemaType.OBJECT)}),
         channels=[
@@ -124,16 +122,12 @@ def test_message_content_type_is_inferred_only_for_structured_payloads(
 
 
 def test_operation_id_case_insensitive_collision() -> None:
-    from litestar import Litestar, websocket
-
-    from litestar_asyncapi import AsyncAPIConfig
-
     @websocket("/op1", operation_id="myOp")
-    async def handler1(socket: "WebSocket") -> None:
+    async def handler1(socket: WebSocket) -> None:
         return None
 
     @websocket("/op2", operation_id="MYOP")
-    async def handler2(socket: "WebSocket") -> None:
+    async def handler2(socket: WebSocket) -> None:
         return None
 
     config = AsyncAPIConfig(include_raw_websocket_routes=True)
@@ -145,17 +139,12 @@ def test_operation_id_case_insensitive_collision() -> None:
 
 
 def test_strict_uniqueness_raises_exception() -> None:
-    from litestar import Litestar, websocket
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig
-
     @websocket("/op1", operation_id="myOp")
-    async def handler1(socket: "WebSocket") -> None:
+    async def handler1(socket: WebSocket) -> None:
         return None
 
     @websocket("/op2", operation_id="myOp")
-    async def handler2(socket: "WebSocket") -> None:
+    async def handler2(socket: WebSocket) -> None:
         return None
 
     config = AsyncAPIConfig(strict_uniqueness=True, include_raw_websocket_routes=True)
@@ -167,10 +156,6 @@ def test_strict_uniqueness_raises_exception() -> None:
 
 
 def test_reversed_explicit_channels_have_stable_sanitized_casefold_keys() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-
     channels = [
         ChannelDefinition(
             key,
@@ -188,10 +173,6 @@ def test_reversed_explicit_channels_have_stable_sanitized_casefold_keys() -> Non
 
 
 def test_channel_message_refs_uri_escape_literal_percent() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-
     document = AsyncAPIGenerator(
         Litestar([]),
         AsyncAPIConfig(
@@ -211,15 +192,10 @@ def test_channel_message_refs_uri_escape_literal_percent() -> None:
 
 @pytest.mark.parametrize("send_payload", [str, int])
 def test_same_named_message_is_shared_or_rejected_across_operations(send_payload: type) -> None:
-    from litestar import Litestar, websocket
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig, asyncapi_message
-
     @asyncapi_message(action="send", name="Value", payload=send_payload)
     @asyncapi_message(action="receive", name="Value", payload=str)
     @websocket("/values")
-    async def values(socket: "WebSocket") -> None:
+    async def values(socket: WebSocket) -> None:
         return None
 
     generator = AsyncAPIGenerator(Litestar([values]), AsyncAPIConfig())
@@ -235,14 +211,6 @@ def test_same_named_message_is_shared_or_rejected_across_operations(send_payload
 
 
 def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
-    from decimal import Decimal
-    from uuid import UUID
-
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin
-    from litestar_asyncapi.spec import Components, Schema
-
     class CustomToken:
         def __init__(self, value: str) -> None:
             self.value = value
@@ -258,8 +226,7 @@ def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
     )
     app = Litestar([], openapi_config=None, type_encoders={CustomToken: lambda value: {"custom": value.value}})
     generated = AsyncAPIGenerator(app=app, config=config).build_schema()
-    from_plugin = AsyncAPIPlugin(config).get_asyncapi_schema(app)
-    assert generated == from_plugin
+    assert generated == AsyncAPIPlugin(config).get_asyncapi_schema(app)
     assert generated["components"]["schemas"]["Literal"]["example"] == {
         "token": {"custom": "x"},
         "amount": "2.50",
@@ -269,13 +236,6 @@ def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
 
 
 def test_definition_key_distinguishes_enums_structs_models_attrs_and_patterns() -> None:
-    import re
-    from enum import Enum
-
-    import msgspec
-
-    from litestar_asyncapi.asyncapi.generator import _definition_key
-
     class Color(Enum):
         RED = 1
         BLUE = 2
@@ -307,10 +267,6 @@ def test_definition_key_distinguishes_enums_structs_models_attrs_and_patterns() 
 
 
 def test_at_prefixed_named_message_does_not_collide_with_unnamed_message() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-
     config = AsyncAPIConfig(
         channels=[
             ChannelDefinition(
@@ -334,16 +290,6 @@ def test_at_prefixed_named_message_does_not_collide_with_unnamed_message() -> No
 
 
 def test_reply_resolves_case_fold_suffixed_message_name() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import (
-        AsyncAPIConfig,
-        ChannelDefinition,
-        MessageDefinition,
-        OperationDefinition,
-        ReplyDefinition,
-    )
-
     config = AsyncAPIConfig(
         channels=[
             ChannelDefinition(
@@ -378,9 +324,6 @@ def test_reply_resolves_case_fold_suffixed_message_name() -> None:
 
 
 def test_infer_content_type_checks_combinator_branches_and_multiformat() -> None:
-    from litestar_asyncapi.asyncapi.generator import _infer_content_type
-    from litestar_asyncapi.spec import MultiFormatSchema, Reference, Schema
-
     assert _infer_content_type(None) is None
     assert (
         _infer_content_type(

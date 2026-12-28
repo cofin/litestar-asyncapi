@@ -17,6 +17,10 @@ Plugin and configuration
    :members:
    :no-inherited-members:
 
+.. autoclass:: litestar_asyncapi.AsyncAPIRouteConfig
+   :members:
+   :no-inherited-members:
+
 .. autoclass:: litestar_asyncapi.DocsConfig
    :members:
    :no-inherited-members:

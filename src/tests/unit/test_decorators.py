@@ -1,10 +1,25 @@
 from typing import Any
 
 import pytest
-from litestar import websocket_listener
+from litestar import Controller, Litestar, Router, get, websocket_listener
+from litestar.exceptions import ImproperlyConfiguredException
 
-from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata, asyncapi_message, asyncapi_operation
-from litestar_asyncapi.spec import OperationAction
+from litestar_asyncapi import AsyncAPIConfig, MessageDefinition, ReplyDefinition, asyncapi_message, asyncapi_operation
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
+from litestar_asyncapi.spec import Components, OperationAction, SecurityScheme
+
+
+def _plain_target() -> None:
+    return None
+
+
+class _ControllerTarget(Controller):
+    path = "/ctrl"
+
+    @get("/ping")
+    async def ping(self) -> dict[str, str]:
+        return {"ok": "yes"}
 
 
 def test_decorators_attach_metadata_to_handler_opt() -> None:
@@ -27,11 +42,6 @@ def test_decorators_attach_metadata_to_handler_opt() -> None:
 
 
 def test_named_messages_are_preserved_as_choices() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @asyncapi_message(action="receive", name="Number", payload=int)
     @asyncapi_message(action="receive", name="Text", payload=str)
     @websocket_listener("/choices")
@@ -43,8 +53,6 @@ def test_named_messages_are_preserved_as_choices() -> None:
 
 
 def test_repeated_message_name_and_unnamed_repeat_fail() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
     async def fn(data: str) -> None:
         return None
 
@@ -60,11 +68,6 @@ def test_repeated_message_name_and_unnamed_repeat_fail() -> None:
 
 @pytest.mark.parametrize("message_first", [True, False])
 def test_operation_and_message_decorators_merge_in_either_order(message_first: bool) -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, MessageDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     async def fn(data: str) -> None:
         return None
 
@@ -83,8 +86,6 @@ def test_operation_and_message_decorators_merge_in_either_order(message_first: b
 
 @pytest.mark.parametrize("message_first", [True, False])
 def test_conflicting_message_name_across_decorators_fails_in_either_order(message_first: bool) -> None:
-    from litestar_asyncapi import MessageDefinition
-
     async def fn(data: str) -> None:
         return None
 
@@ -97,11 +98,6 @@ def test_conflicting_message_name_across_decorators_fails_in_either_order(messag
 
 
 def test_empty_operation_messages_override_inference() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @asyncapi_operation(action="receive", messages=[])
     @websocket_listener("/no-messages")
     async def handler(data: int) -> None:
@@ -122,34 +118,15 @@ def test_decorators_normalize_action_through_operation_definition() -> None:
         asyncapi_operation(action="publish")
 
 
-def test_decorators_require_route_handler_instance() -> None:
-    from litestar import Controller, Router, get
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    def plain() -> None:
-        return None
-
-    class SampleController(Controller):
-        path = "/ctrl"
-
-        @get("/ping")
-        async def ping(self) -> dict[str, str]:
-            return {"ok": "yes"}
-
-    router = Router("/r", route_handlers=[])
-
-    for target in (plain, SampleController, router):
-        with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
-            asyncapi_operation(action="send", summary="x")(target)
-        with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
-            asyncapi_message(action="send", payload=str)(target)
+@pytest.mark.parametrize("target", [_plain_target, _ControllerTarget, Router("/r", route_handlers=[])])
+def test_decorators_require_route_handler_instance(target: Any) -> None:
+    with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
+        asyncapi_operation(action="send", summary="x")(target)
+    with pytest.raises(ImproperlyConfiguredException, match="must wrap a Litestar route handler"):
+        asyncapi_message(action="send", payload=str)(target)
 
 
 def test_bottom_up_unnamed_then_named_message_decorator_and_operation_messages_fail() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import MessageDefinition
-
     async def fn(data: str) -> None:
         return None
 
@@ -164,12 +141,6 @@ def test_bottom_up_unnamed_then_named_message_decorator_and_operation_messages_f
 
 
 def test_operation_decorator_accepts_security_and_reply_names() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ReplyDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-    from litestar_asyncapi.spec import Components, SecurityScheme
-
     @asyncapi_operation(action="receive", security=["token"], reply=ReplyDefinition("/ask", messages=["answer"]))
     @asyncapi_message(action="send", name="answer", payload=str)
     @websocket_listener("/ask")

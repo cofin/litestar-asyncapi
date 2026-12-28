@@ -1,16 +1,28 @@
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import Any
 
 import pytest
+from litestar import Litestar, websocket_listener
+from litestar.exceptions import ImproperlyConfiguredException
 
-from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
-if TYPE_CHECKING:
-    from litestar_asyncapi import AsyncAPIConfig
+from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition, ReplyDefinition
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator, _validate_references
+from litestar_asyncapi.spec import (
+    Components,
+    CorrelationId,
+    MessageTrait,
+    OperationTrait,
+    Reference,
+    Reply,
+    ReplyAddress,
+    Schema,
+    SecurityScheme,
+    Server,
+)
 
 
 def test_generator_populates_components_schemas_for_attrs_payloads() -> None:
     attrs = pytest.importorskip("attrs")
-    from litestar import Litestar, websocket_listener
 
     @attrs.define
     class Payload:
@@ -20,30 +32,12 @@ def test_generator_populates_components_schemas_for_attrs_payloads() -> None:
     async def listener(socket: object, data: Payload) -> Payload:
         raise RuntimeError
 
-    app = Litestar(route_handlers=[listener])
-    from litestar_asyncapi import AsyncAPIConfig
-
-    document = AsyncAPIGenerator(app=app, config=AsyncAPIConfig()).build_asyncapi()
+    document = AsyncAPIGenerator(app=Litestar(route_handlers=[listener]), config=AsyncAPIConfig()).build_asyncapi()
     assert document.components.schemas
     assert any(k.endswith("Payload") for k in document.components.schemas)
 
 
 def test_explicit_components_and_literal_references_are_preserved() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import (
-        Components,
-        CorrelationId,
-        MessageTrait,
-        OperationTrait,
-        Reference,
-        Reply,
-        Schema,
-        SecurityScheme,
-        Server,
-    )
-
     components = Components(
         schemas={"Shared": Schema(type="integer")},
         security_schemes={"auth": SecurityScheme(type="userPassword")},
@@ -103,12 +97,6 @@ def test_explicit_components_and_literal_references_are_preserved() -> None:
 
 @pytest.mark.parametrize("reference", ["#/components/messageTraits/missing", "#/components/schemas/exists"])
 def test_trait_reference_requires_existing_correct_target(reference: str) -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import Components, Reference, Schema
-
     config = AsyncAPIConfig(
         components=Components(schemas={"exists": Schema(type="string")}),
         channels=[
@@ -128,10 +116,6 @@ def test_trait_reference_requires_existing_correct_target(reference: str) -> Non
 
 
 def test_local_payload_reference_can_target_another_channel_schema() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-
     config = AsyncAPIConfig(
         channels=[
             ChannelDefinition(
@@ -161,10 +145,6 @@ def test_local_payload_reference_can_target_another_channel_schema() -> None:
 
 
 def test_aliased_channels_and_reply_message_membership() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi.asyncapi.generator import _validate_references
-
     document = {
         "channels": {"root": {"$ref": "#/components/channels/shared"}},
         "components": {"channels": {"shared": {"messages": {"m": {"payload": {"type": "integer"}}}}}},
@@ -187,12 +167,6 @@ def test_aliased_channels_and_reply_message_membership() -> None:
 
 
 def test_component_collision_reports_both_sources() -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.spec import Components, MessageTrait
-
     config = AsyncAPIConfig(
         components=Components(message_traits={"same": MessageTrait(summary="first")}),
         message_traits={"same": MessageTrait(summary="second")},
@@ -204,12 +178,6 @@ def test_component_collision_reports_both_sources() -> None:
 
 
 def test_channel_server_reference_must_select_root_and_external_is_preserved() -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition
-    from litestar_asyncapi.spec import Components, Reference, Server
-
     config = AsyncAPIConfig(
         components=Components(servers={"shared": Server(host="localhost", protocol="ws")}),
         channels=[ChannelDefinition("c", "c", servers=[Reference(ref="#/components/servers/shared")])],
@@ -223,14 +191,6 @@ def test_channel_server_reference_must_select_root_and_external_is_preserved() -
 
 
 def test_explicit_component_cannot_overwrite_native_generated_schema() -> None:
-    from dataclasses import dataclass
-
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import Components, Schema
-
     @dataclass
     class Payload:
         value: int
@@ -249,12 +209,7 @@ def test_explicit_component_cannot_overwrite_native_generated_schema() -> None:
         AsyncAPIGenerator(app, config).build_schema()
 
 
-def request_reply_config(**operation: Any) -> "AsyncAPIConfig":
-    from dataclasses import dataclass
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import Components, SecurityScheme, Server
-
+def request_reply_config(**operation: Any) -> AsyncAPIConfig:
     @dataclass
     class Order:
         order_id: str
@@ -289,11 +244,6 @@ def request_reply_config(**operation: Any) -> "AsyncAPIConfig":
 
 
 def test_security_server_and_reply_names_resolve_to_references() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import ReplyDefinition
-    from litestar_asyncapi.spec import ReplyAddress
-
     config = request_reply_config(
         security=["credentials"],
         reply=ReplyDefinition(
@@ -331,20 +281,12 @@ def test_security_server_and_reply_names_resolve_to_references() -> None:
 def test_unknown_names_raise_listing_valid_names(
     security: list[str] | None, reply_channel: str | None, reply_messages: list[str] | None, message: str
 ) -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import ReplyDefinition
-
     reply = ReplyDefinition(reply_channel, messages=reply_messages) if reply_channel is not None else None
     with pytest.raises(ImproperlyConfiguredException, match=message):
         AsyncAPIGenerator(Litestar([]), request_reply_config(security=security, reply=reply)).build_schema()
 
 
 def test_unknown_server_name_raises_listing_valid_names() -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
     config = request_reply_config()
     config.channels[0].servers = ["missing"]
 
@@ -353,8 +295,6 @@ def test_unknown_server_name_raises_listing_valid_names() -> None:
 
 
 def test_bare_string_in_place_of_a_name_list_is_rejected() -> None:
-    from litestar_asyncapi import ChannelDefinition, OperationDefinition
-
     with pytest.raises(TypeError, match="security must be a list of names"):
         OperationDefinition(action="send", security="credentials")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="servers must be a list of names"):
@@ -362,10 +302,6 @@ def test_bare_string_in_place_of_a_name_list_is_rejected() -> None:
 
 
 def test_validate_references_handles_chained_schema_bases_non_string_and_info_refs() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi.asyncapi.generator import _validate_references
-
     valid = {
         "asyncapi": "3.1.0",
         "info": {

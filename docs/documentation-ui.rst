@@ -29,8 +29,8 @@ stays available through the plugin and the CLI.
 Choosing a renderer
 -------------------
 
-The default view is the AsyncAPI React component 3.2.3 (React 19.3.1).
-``DocsConfig(renderer="scalar")`` switches to Scalar 1.87.1, which leaves out
+The default view is the AsyncAPI React component 3.3.5 (React 19.3.1).
+``DocsConfig(renderer="scalar")`` switches to Scalar 1.89.0, which leaves out
 tuple positions, zero-length bounds, and boolean payload schemas, and says so on
 the page; its agent feature and remote fonts are turned off. Both views read the
 same downloadable document, and the wheel contains their assets, so no CDN or

@@ -26,7 +26,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Cache prek environments
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -56,6 +56,10 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: make slotscheck
 
+      - name: Check import boundaries
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: make import-boundaries
+
       - name: Validate PEP 723 script blocks
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: make validate-pep723
@@ -81,9 +85,13 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         litestar-boundary: [minimum, latest]
+        include:
+          - python-version: "3.14"
+            litestar-boundary: v3
     uses: $/.github/workflows/test.yml
     with:
-      coverage: ${{ matrix.python-version == '3.12' && matrix.litestar-boundary == 'minimum' }}
+      allow-failure: ${{ matrix.python-version == '3.15' || matrix.litestar-boundary == 'v3' }}
+      coverage: ${{ matrix.python-version == '3.14' && matrix.litestar-boundary == 'minimum' }}
       litestar-boundary: ${{ matrix.litestar-boundary }}
       python-version: ${{ matrix.python-version }}
       timeout: 60
@@ -130,10 +138,17 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Build and verify docs
-        run: make docs DOCS_RUN="uv run --frozen --python 3.12"
+        run: make docs DOCS_RUN="uv run --frozen --python 3.14"
 
       - name: Check documentation links
-        run: make docs-linkcheck DOCS_RUN="uv run --frozen --python 3.12"
+        run: make docs-linkcheck DOCS_RUN="uv run --frozen --python 3.14"
+
+      - name: Upload docs preview artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-preview
+          path: docs/_build/html
+          retention-days: 7

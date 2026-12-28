@@ -15,8 +15,14 @@ from litestar.static_files import create_static_files_router
 from litestar.status_codes import HTTP_404_NOT_FOUND
 from litestar.utils.path import normalize_path
 
-from litestar_asyncapi._compat import ChannelsPluginTopics, channels_plugin_topics
+from litestar_asyncapi._compat import (
+    ChannelsPluginTopics,
+    ConfigurablePlugin,
+    channels_plugin_topics,
+    handler_type_encoders,
+)
 from litestar_asyncapi.asyncapi.serialization import normalize_json_document
+from litestar_asyncapi.config import AsyncAPIRouteConfig
 from litestar_asyncapi.docs import asset_directory, renderer_name
 
 if TYPE_CHECKING:
@@ -60,7 +66,7 @@ def _handle_docs_path_not_found(path: FromPath[str]) -> Response[bytes]:
     return Response(_NOT_FOUND_HTML, media_type=MediaType.HTML, status_code=HTTP_404_NOT_FOUND)
 
 
-class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
+class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlugin[AsyncAPIRouteConfig]):
     """Generate the application's AsyncAPI document and serve its documentation routes.
 
     One instance belongs to one application, and an application accepts one instance.
@@ -181,7 +187,7 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
             def _handler(request: Request[Any, Any, Any]) -> bytes:
                 if (
                     type(plugin) is JsonRenderPlugin
-                    and request.route_handler.resolve_type_encoders() == request.app.type_encoders
+                    and handler_type_encoders(request.route_handler) == request.app.type_encoders
                 ):
                     return self.get_asyncapi_json(request.app)
                 if type(plugin) is AsyncAPIUIRenderPlugin:
@@ -245,3 +251,6 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin):
         if self.config.docs.enabled:
             app_config.route_handlers.append(self.create_docs_router())
         return app_config
+
+
+AsyncAPIRouteConfig.plugin_class = AsyncAPIPlugin
