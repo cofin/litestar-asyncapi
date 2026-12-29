@@ -187,14 +187,14 @@ class ChannelDefinition:
         _reject_bare_name("servers", self.servers)
 
 
-@dataclass(kw_only=True)
+@dataclass(slots=True, kw_only=True)
 class DiscoveredOperation(OperationDefinition):
     """An operation definition with its source route and handler description."""
 
-    __slots__ = ("provenance",)
-
     provenance: str
     """Route and handler that produced the operation, quoted in conflict errors."""
+    route_handler: object | None = None
+    """Route handler that produced the operation, or ``None`` for explicit and topic-only contracts."""
 
 
 @dataclass(kw_only=True)

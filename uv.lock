@@ -1159,16 +1159,20 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "faker" },
     { name = "litestar", extra = ["cli"] },
+    { name = "polyfactory" },
+    { name = "pyyaml" },
 ]
 cli = [
     { name = "litestar", extra = ["cli"] },
 ]
 examples = [
-    { name = "litestar" },
+    { name = "faker" },
+    { name = "polyfactory" },
 ]
 yaml = [
-    { name = "litestar" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -1179,9 +1183,12 @@ dev = [
     { name = "bump-my-version" },
     { name = "codespell" },
     { name = "coverage" },
+    { name = "faker" },
+    { name = "httpx" },
     { name = "litestar", extra = ["attrs", "cli", "jwt", "pydantic", "standard"] },
     { name = "mypy" },
     { name = "packaging" },
+    { name = "polyfactory" },
     { name = "prek" },
     { name = "pyright" },
     { name = "pytest" },
@@ -1189,6 +1196,7 @@ dev = [
     { name = "pytest-mock" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "shibuya" },
     { name = "slotscheck" },
@@ -1201,6 +1209,7 @@ dev = [
 ]
 docs = [
     { name = "litestar", extra = ["jwt", "standard"] },
+    { name = "pyyaml" },
     { name = "shibuya" },
     { name = "sphinx", version = "9.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
@@ -1220,21 +1229,29 @@ lint = [
 ]
 tests = [
     { name = "coverage" },
+    { name = "faker" },
+    { name = "httpx" },
     { name = "litestar", extra = ["attrs", "cli", "jwt", "pydantic", "standard"] },
+    { name = "polyfactory" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "faker", marker = "extra == 'all'" },
+    { name = "faker", marker = "extra == 'examples'" },
     { name = "litestar", specifier = ">=2.25.0" },
+    { name = "litestar", extras = ["cli"], marker = "extra == 'all'" },
     { name = "litestar", extras = ["cli"], marker = "extra == 'cli'" },
-    { name = "litestar", extras = ["cli", "polyfactory", "yaml"], marker = "extra == 'all'" },
-    { name = "litestar", extras = ["polyfactory"], marker = "extra == 'examples'" },
-    { name = "litestar", extras = ["yaml"], marker = "extra == 'yaml'" },
+    { name = "polyfactory", marker = "extra == 'all'", specifier = ">=2.6.3" },
+    { name = "polyfactory", marker = "extra == 'examples'", specifier = ">=2.6.3" },
+    { name = "pyyaml", marker = "extra == 'all'" },
+    { name = "pyyaml", marker = "extra == 'yaml'" },
 ]
 provides-extras = ["cli", "examples", "yaml", "all"]
 
@@ -1244,10 +1261,13 @@ dev = [
     { name = "bump-my-version" },
     { name = "codespell" },
     { name = "coverage", extras = ["toml"] },
-    { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt", "polyfactory", "yaml", "testing"] },
-    { name = "litestar", extras = ["standard", "jwt", "yaml"] },
+    { name = "faker" },
+    { name = "httpx" },
+    { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt"] },
+    { name = "litestar", extras = ["standard", "jwt"] },
     { name = "mypy", specifier = ">=1.13.0" },
     { name = "packaging" },
+    { name = "polyfactory", specifier = ">=2.6.3" },
     { name = "prek", specifier = ">=0.4.11" },
     { name = "pyright", specifier = ">=1.1.386" },
     { name = "pytest" },
@@ -1255,6 +1275,7 @@ dev = [
     { name = "pytest-mock" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
     { name = "ruff", specifier = ">=0.7.1" },
     { name = "shibuya" },
     { name = "slotscheck", specifier = ">=0.16.5" },
@@ -1264,7 +1285,8 @@ dev = [
     { name = "zizmor", specifier = ">=1.33.0" },
 ]
 docs = [
-    { name = "litestar", extras = ["standard", "jwt", "yaml"] },
+    { name = "litestar", extras = ["standard", "jwt"] },
+    { name = "pyyaml" },
     { name = "shibuya" },
     { name = "sphinx", specifier = ">=7.1.2" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
@@ -1282,12 +1304,16 @@ lint = [
 ]
 tests = [
     { name = "coverage", extras = ["toml"] },
-    { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt", "polyfactory", "yaml", "testing"] },
+    { name = "faker" },
+    { name = "httpx" },
+    { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt"] },
+    { name = "polyfactory", specifier = ">=2.6.3" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
+    { name = "pyyaml" },
 ]
 
 [[package]]

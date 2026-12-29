@@ -137,7 +137,8 @@ Litestar 3 compatibility
   directly from Litestar 3's resolved request parameter definitions.
 - **Optional extras**: Install ``litestar-asyncapi[cli]``,
   ``litestar-asyncapi[yaml]``, ``litestar-asyncapi[examples]``, or
-  ``litestar-asyncapi[all]`` to pull the split Litestar 3 extras cleanly.
+  ``litestar-asyncapi[all]`` to install the optional CLI, YAML, and example
+  generation dependencies on both Litestar 2 and Litestar 3.
 
 Before deploying, inspect JSON output and test real application encoders, DTOs,
 security, and message validation. Documentation guards and security

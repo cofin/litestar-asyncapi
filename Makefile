@@ -281,7 +281,7 @@ fix:                                               ## Fix linting issues
 lint: prek type-check slotscheck import-boundaries zizmor validate-pep723 scan-docstrings ## Run all linting checks
 
 .PHONY: check-all
-check-all: lint test                               ## Run lint, then the test suite once with coverage
+check-all: lint test                               ## Run all lint checks and the test suite
 
 .PHONY: validate-asyncapi
 validate-asyncapi: export-asyncapi-fixture export-example-documents ## Validate offline AsyncAPI contracts, docs examples and Draft07 payloads
@@ -349,11 +349,11 @@ installed-test:                                    ## Test a built wheel outside
 	(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -c 'import sys; from pathlib import Path; from importlib.metadata import version; import litestar_asyncapi; import litestar_asyncapi._compat as compat; from litestar import Litestar; from litestar_asyncapi import AsyncAPIPlugin; assert Path(litestar_asyncapi.__file__).is_relative_to(sys.prefix); assert compat.IS_LITESTAR_V2 or "litestar_asyncapi._v2" not in sys.modules; plugin = AsyncAPIPlugin(); assert plugin.get_asyncapi_schema(Litestar(plugins=[plugin]))["asyncapi"] == "3.1.0"; print("Minimal installed wheel:", sys.version, "Litestar", version("litestar"), litestar_asyncapi.__file__)'); \
 	uv pip install --python "$$workdir/.venv/bin/python" -r "$$workdir/requirements.txt" "$$wheel"; \
 	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then \
-		uv pip install --python "$$workdir/.venv/bin/python" --upgrade 'litestar[standard,cli,attrs,pydantic,jwt,polyfactory,yaml,testing]>=2.25.0,<3'; \
+		uv pip install --python "$$workdir/.venv/bin/python" --upgrade 'litestar[standard,cli,attrs,pydantic,jwt]>=2.25.0,<3'; \
 	elif [ "$(LITESTAR_BOUNDARY)" = v3 ]; then \
 		uv pip install --python "$$workdir/.venv/bin/python" --reinstall-package litestar 'litestar[standard,cli,attrs,pydantic,jwt,polyfactory,yaml,testing] @ $(LITESTAR_V3_SOURCE)'; \
 	else \
-		uv pip install --python "$$workdir/.venv/bin/python" 'litestar[standard,cli,attrs,pydantic,jwt,polyfactory,yaml,testing]==2.25.0'; \
+		uv pip install --python "$$workdir/.venv/bin/python" 'litestar[standard,cli,attrs,pydantic,jwt]==2.25.0'; \
 	fi; \
 	"$$workdir/.venv/bin/python" -c 'import sys; from importlib.metadata import version; resolved = version("litestar"); assert sys.argv[1] != "minimum" or resolved == "2.25.0"; assert sys.argv[1] != "v3" or resolved.startswith("3."); print("Full test dependency boundary:", sys.argv[1], resolved)' "$(LITESTAR_BOUNDARY)"; \
 	if [ "$(LITESTAR_BOUNDARY)" = v3 ]; then \

@@ -106,6 +106,7 @@ def extract_channels_plugin_channels(
                     DiscoveredOperation(
                         action=OperationAction.SEND,
                         provenance=provenance,
+                        route_handler=route.route_handler,
                         messages=[
                             MessageDefinition(
                                 payload=payloads[route_topic],

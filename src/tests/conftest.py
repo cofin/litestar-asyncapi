@@ -15,7 +15,7 @@ try:
 except ImportError:
     _LoggingConfig = None
 
-__all__ = ("anyio_backend", "disable_litestar_logging", "provide", "reset_manifest_cache")
+__all__ = ("provide", "reset_manifest_cache")
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -25,19 +25,6 @@ def pytest_configure(config: pytest.Config) -> None:
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(_LoggingConfig, "configure", lambda _self: logging.getLogger)
     config.add_cleanup(monkeypatch.undo)
-
-
-@pytest.fixture(autouse=True)
-def disable_litestar_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Prevent Litestar from installing root logging handlers or QueueListener threads per test."""
-    if _LoggingConfig is not None:
-        monkeypatch.setattr(_LoggingConfig, "configure", lambda _self: logging.getLogger)
-
-
-@pytest.fixture(scope="session")
-def anyio_backend() -> str:
-    """Pin the session AnyIO backend to asyncio."""
-    return "asyncio"
 
 
 @pytest.fixture

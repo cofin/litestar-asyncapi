@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from litestar.utils.path import normalize_path
 
-from litestar_asyncapi._compat import PluginConfig
+from litestar_asyncapi._compat import PluginConfig  # pyright: ignore[reportAttributeAccessIssue]
 from litestar_asyncapi.asyncapi.datastructures import ChannelDefinition
 from litestar_asyncapi.spec import (
     Components,
@@ -72,12 +72,6 @@ class AsyncAPIRouteConfig(PluginConfig):
     plugin_class: ClassVar[type[Any]]
     include_in_schema: bool | None = None
     """Whether matching routes appear in the generated AsyncAPI document; ``None`` inherits outer layers."""
-
-    def __post_init__(self) -> None:
-        if not hasattr(type(self), "plugin_class"):
-            from litestar_asyncapi.plugins.core import AsyncAPIPlugin
-
-            type(self).plugin_class = AsyncAPIPlugin
 
     def merge(self, outer: Any) -> "AsyncAPIRouteConfig":
         """Merge an outer layer configuration with this layer, preferring explicit inner values."""

@@ -45,15 +45,16 @@ and carries a matching binding:
 - **sse**: an HTTP route that returns ``ServerSentEvent``, with an ``http``
   binding and ``text/event-stream`` messages. A stream has no item type, so the
   payload stays unconstrained until a decorator declares one.
-- **channels**: a ``ChannelsPlugin`` route or topic, with an empty ``bindings``
-  object. The ``orders`` topic has no route; ``channel_payloads`` gives it the
+- **channels**: a ``ChannelsPlugin`` route or topic, which omits ``bindings``.
+  The ``orders`` topic has no route; ``channel_payloads`` gives it the
   ``Order`` schema.
 
 Channels declared in ``AsyncAPIConfig.channels`` carry no marker. A declared
 channel replaces a discovered channel with the same key. Two discovered
 channels with the same key raise ``ImproperlyConfiguredException`` and name both
-routes. Handlers with ``include_in_schema=False``, on the handler or a parent
-layer, are left out.
+routes. Handlers excluded with ``plugin_configs=[AsyncAPIRouteConfig(include_in_schema=False)]``
+(Litestar 3), ``opt={"include_in_schema": False}``, or ``include_in_schema=False``
+(Litestar 2), on the handler or a parent layer, are left out.
 
 Lifecycle
 ---------

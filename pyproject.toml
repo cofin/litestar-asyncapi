@@ -33,9 +33,9 @@ version = "0.4.0"
 
 [project.optional-dependencies]
 cli = ["litestar[cli]"]
-examples = ["litestar[polyfactory]"]
-yaml = ["litestar[yaml]"]
-all = ["litestar[cli,polyfactory,yaml]"]
+examples = ["polyfactory>=2.6.3", "faker"]
+yaml = ["pyyaml"]
+all = ["litestar[cli]", "polyfactory>=2.6.3", "faker", "pyyaml"]
 
 [project.urls]
 Changelog = "https://github.com/cofin/litestar-asyncapi/releases/"
@@ -115,7 +115,8 @@ dev = [
   { include-group = "lint" },
 ]
 docs = [
-  "litestar[standard,jwt,yaml]",
+  "litestar[standard,jwt]",
+  "pyyaml",
   "shibuya",
   "sphinx>=7.1.2",
   "sphinx-copybutton>=0.5.2",
@@ -132,13 +133,17 @@ lint = [
   "zizmor>=1.33.0",
 ]
 tests = [
-  "litestar[standard,cli,attrs,pydantic,jwt,polyfactory,yaml,testing]",
+  "litestar[standard,cli,attrs,pydantic,jwt]",
   "coverage[toml]",
+  "faker",
+  "httpx",
+  "polyfactory>=2.6.3",
   "pytest",
   "pytest-timeout",
   "pytest-cov",
   "pytest-mock",
   "pytest-xdist",
+  "pyyaml",
 ]
 
 #####################
@@ -154,7 +159,6 @@ addopts = [
   "auto",
   "--maxprocesses=8",
 ]
-anyio_mode = "auto"
 filterwarnings = [
   "ignore::DeprecationWarning:pkg_resources.*",
   "ignore::DeprecationWarning:xdist.*",
@@ -381,11 +385,19 @@ warn_unused_ignores = true
 ignore_missing_imports = true
 module = ["faker.*"]
 
+[[tool.mypy.overrides]]
+module = ["litestar_asyncapi._compat"]
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+disallow_subclassing_any = false
+module = ["litestar_asyncapi.config", "litestar_asyncapi.plugins.core"]
+
 [tool.slotscheck]
 require-subclass = true
 strict-imports = false
-# The UI adapter inherits Litestar's native, unslotted renderer base.
-exclude-classes = "litestar_asyncapi\\.plugins\\.renderers:AsyncAPIUIRenderPlugin"
+# AsyncAPIUIRenderPlugin inherits Litestar's unslotted OpenAPIRenderPlugin; AsyncAPIPlugin and AsyncAPIRouteConfig inherit Litestar 3's unslotted ConfigurablePlugin and PluginConfig.
+exclude-classes = "litestar_asyncapi\\.(plugins\\.(renderers:AsyncAPIUIRenderPlugin|core:AsyncAPIPlugin)|config:AsyncAPIRouteConfig)"
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]

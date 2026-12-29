@@ -48,11 +48,11 @@
 | :--- | :--- | :--- |
 | **Plugin & Route Config** | `AsyncAPIPlugin`, `AsyncAPIConfig`, `AsyncAPIRouteConfig`, `DocsConfig` | [Getting Started](https://cofin.github.io/litestar-asyncapi/getting-started.html) |
 | **WebSocket & SSE Discovery** | `@websocket`, `@websocket_listener`, `@websocket_stream`, `ServerSentEvent` | [WebSocket & SSE Handlers](https://cofin.github.io/litestar-asyncapi/websocket-handlers.html) |
-| **Decorators & Explicit Contracts** | `asyncapi_channel`, `asyncapi_operation`, `asyncapi_message`, `MessageDefinition`, `OperationDefinition`, `ChannelDefinition` | [Decorators & Contracts](https://cofin.github.io/litestar-asyncapi/decorators.html) |
+| **Decorators & Explicit Contracts** | `asyncapi_operation`, `asyncapi_message`, `MessageDefinition`, `OperationDefinition`, `ChannelDefinition`, `ReplyDefinition` | [Decorators & Contracts](https://cofin.github.io/litestar-asyncapi/decorators.html) |
 | **Native Schema Generation** | Litestar `SchemaCreator`, `DataclassDTO`, `MsgspecDTO`, `PydanticDTO`, Draft07 tuple bounds | [Schema Generation](https://cofin.github.io/litestar-asyncapi/schema-generation.html) |
-| **ChannelsPlugin & Security** | `ChannelsPlugin`, `Server`, `SecurityScheme`, OpenAPI server and security inheritance | [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html) |
+| **ChannelsPlugin & Security** | `ChannelsPlugin`, `Server`, `SecurityScheme`, OpenAPI server and security inheritance | [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html), [Security & Servers](https://cofin.github.io/litestar-asyncapi/security-and-servers.html) |
 | **Packaged UI & Console** | `AsyncAPIUIRenderPlugin`, `AsyncAPIRenderPlugin`, `DocsConfig(renderer=..., interactive=...)` | [Documentation UI & Console](https://cofin.github.io/litestar-asyncapi/documentation-ui.html) |
-| **Headless CLI Export** | `litestar asyncapi export`, `AsyncAPICLIPlugin` | [CLI Reference](https://cofin.github.io/litestar-asyncapi/cli.html) |
+| **Headless CLI Export** | `litestar asyncapi export`, `AsyncAPIPlugin` | [CLI Reference](https://cofin.github.io/litestar-asyncapi/cli.html) |
 
 ## Installation
 
@@ -69,8 +69,8 @@ Core document generation and JSON documentation routes require only `litestar`. 
 | Extra | Install Command | Purpose |
 | :--- | :--- | :--- |
 | `cli` | `uv add "litestar-asyncapi[cli]"` | Enables the `litestar asyncapi` CLI group (`litestar[cli]`) |
-| `yaml` | `uv add "litestar-asyncapi[yaml]"` | Enables YAML docs endpoints and `--format yaml` export (`litestar[yaml]`) |
-| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`litestar[polyfactory]`) |
+| `yaml` | `uv add "litestar-asyncapi[yaml]"` | Enables YAML docs endpoints and `--format yaml` export (`pyyaml`) |
+| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`, `faker`) |
 | `all` | `uv add "litestar-asyncapi[all]"` | Installs `cli`, `yaml`, and `examples` together |
 
 ## Quickstart
@@ -132,14 +132,14 @@ Interaction defaults to off. When enabled, the upstream WebSocket console perfor
 Full guides and API reference are published at **[https://cofin.github.io/litestar-asyncapi/](https://cofin.github.io/litestar-asyncapi/)**:
 
 - [Getting Started](https://cofin.github.io/litestar-asyncapi/getting-started.html): Installation, optional extras, and a first application.
-- [WebSocket & SSE Handlers](https://cofin.github.io/litestar-asyncapi/websocket-handlers.html): Discovery rules for listeners, streams, raw sockets, and Server-Sent Events.
-- [Decorators & Contracts](https://cofin.github.io/litestar-asyncapi/decorators.html): Explicit channels, operations, replies, and per-route `AsyncAPIRouteConfig`.
+- [WebSocket & SSE Handlers](https://cofin.github.io/litestar-asyncapi/websocket-handlers.html): Discovery rules for listeners, streams, raw sockets, Server-Sent Events, and per-route `AsyncAPIRouteConfig`.
+- [Decorators & Contracts](https://cofin.github.io/litestar-asyncapi/decorators.html): Explicit channels, operations, messages, and replies.
 - [Schema Generation](https://cofin.github.io/litestar-asyncapi/schema-generation.html): Native Litestar schemas, DTOs, Draft07 tuples, and example generation.
-- [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html): Subscriber routes, broker topics, and OpenAPI server and security inheritance.
+- [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html) & [Security & Servers](https://cofin.github.io/litestar-asyncapi/security-and-servers.html): Subscriber routes, broker topics, servers, and OpenAPI server and security inheritance.
 - [Documentation UI & Console](https://cofin.github.io/litestar-asyncapi/documentation-ui.html): React and Scalar renderers, custom render plugins, and interactive console rules.
 - [Exporting Documents](https://cofin.github.io/litestar-asyncapi/export.html) & [CLI Reference](https://cofin.github.io/litestar-asyncapi/cli.html): Headless JSON and YAML export workflows.
 - [Migration Guide](https://cofin.github.io/litestar-asyncapi/migration.html), [Runnable Examples](https://cofin.github.io/litestar-asyncapi/examples.html), and [API Reference](https://cofin.github.io/litestar-asyncapi/reference.html).
 
 ## Contributing & License
 
-Contributions are welcome. See the [Contributing Guide](https://cofin.github.io/litestar-asyncapi/contributing.html) for local setup, `make lint`, `make test`, `make validate-asyncapi`, and wheel verification. `litestar-asyncapi` supports Python 3.11 through 3.15 and is released under the [MIT License](LICENSE).
+Contributions are welcome. See the [Contributing Guide](https://cofin.github.io/litestar-asyncapi/contributing.html) for local setup, `make lint`, `make test`, `make validate-asyncapi`, and wheel verification. `litestar-asyncapi` supports Python 3.11 through 3.15 and is released under the [MIT License](https://github.com/cofin/litestar-asyncapi/blob/main/LICENSE).

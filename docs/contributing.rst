@@ -66,12 +66,13 @@ Every pull request must pass the CI suite before merge:
 
 - **quality job**: Single consolidated CI job running ``prek`` hooks (``ruff``,
   ``codespell``, ``ensure-dunder-all``, AST/TOML/YAML checks), ``mypy --strict``,
-  ``pyright`` (strict), ``slotscheck``, ``import-boundaries``,
+  ``pyright``, ``slotscheck``, ``import-boundaries``,
   ``validate-pep723``, ``scan-docstrings``, and
   ``zizmor --strict-collection .github/workflows``.
-- **pytest**: Passing tests across Python 3.11–3.15 against minimum
-  (``litestar==2.25.0``), latest 2.x, and Litestar 3 (``LITESTAR_BOUNDARY=v3``)
-  boundaries, including every runnable docs example.
+- **pytest**: Passing tests against minimum (``litestar==2.25.0``) and latest
+  2.x boundaries across Python 3.11–3.14 (required), plus advisory runs on
+  Python 3.15 and Litestar 3 (``LITESTAR_BOUNDARY=v3`` on Python 3.14),
+  including every runnable docs example.
 - **docs**: Strict Sphinx + Shibuya build (``sphinx-build -W --keep-going``)
   with CLI table and example-fragment generation plus ``sphinx-build -b linkcheck``.
 

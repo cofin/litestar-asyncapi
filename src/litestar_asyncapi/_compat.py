@@ -4,7 +4,7 @@ import importlib
 import inspect
 import operator
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import MISSING, dataclass, replace
 from enum import Enum
 from inspect import getclosurevars, unwrap
 from random import Random
@@ -15,7 +15,6 @@ import msgspec
 from litestar import Litestar
 from litestar import plugins as litestar_plugins
 from litestar._openapi.datastructures import SchemaRegistry
-from litestar._openapi.schema_generation.plugins.struct import StructSchemaPlugin
 from litestar._openapi.schema_generation.schema import SchemaCreator
 from litestar.channels.plugin import ChannelsPlugin
 from litestar.dto import AbstractDTO
@@ -32,16 +31,21 @@ from litestar.params import KwargDefinition
 from litestar.plugins import OpenAPISchemaPlugin
 from litestar.types import Empty
 from litestar.typing import FieldDefinition
+from litestar.utils.sync import AsyncCallable
+
+_StructSchemaPlugin: type[Any] | tuple[type[Any], ...]
+try:
+    from litestar._openapi.schema_generation.plugins.struct import StructSchemaPlugin as _StructSchemaPlugin
+except ImportError:
+    _StructSchemaPlugin = ()
 
 if TYPE_CHECKING:
     from litestar.types.internal_types import PathParameterDefinition
 
-    from litestar_asyncapi._v2 import ConfigurablePlugin, PluginConfig
-else:
-    try:
-        from litestar.plugins import ConfigurablePlugin, PluginConfig
-    except ImportError:
-        from litestar_asyncapi._v2 import ConfigurablePlugin, PluginConfig
+try:
+    from litestar.plugins import ConfigurablePlugin, PluginConfig  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+except ImportError:
+    from litestar_asyncapi._v2 import ConfigurablePlugin, PluginConfig  # type: ignore[assignment]
 
 __all__ = (
     "IS_LITESTAR_V2",
@@ -50,7 +54,6 @@ __all__ = (
     "DTOPayload",
     "PluginConfig",
     "channels_plugin_topics",
-    "create_dto_schema",
     "create_schema_creator",
     "declared_schema_examples",
     "example_value",
@@ -61,6 +64,7 @@ __all__ = (
     "handler_data_dto",
     "handler_path_parameters",
     "handler_return_dto",
+    "handler_signature_namespace",
     "handler_type_encoders",
     "is_undefined_default",
     "iter_channels_plugins",
@@ -159,7 +163,17 @@ def handler_type_encoders(handler: Any) -> Any:
         from litestar_asyncapi import _v2
 
         return _v2.handler_type_encoders(handler)
-    return handler.type_encoders
+    return getattr(handler, "type_encoders", None)
+
+
+def handler_signature_namespace(handler: Any) -> dict[str, Any]:
+    """Return the resolved signature namespace mapping for a route handler."""
+    if IS_LITESTAR_V2:
+        from litestar_asyncapi import _v2
+
+        return _v2.handler_signature_namespace(handler)
+    namespace = getattr(handler, "signature_namespace", None)
+    return dict(namespace) if isinstance(namespace, dict) else {}
 
 
 def handler_data_dto(handler: Any) -> type[AbstractDTO[Any]] | None:
@@ -178,25 +192,6 @@ def handler_return_dto(handler: Any) -> type[AbstractDTO[Any]] | None:
 
         return _v2.handler_return_dto(handler)
     return cast("type[AbstractDTO[Any]] | None", getattr(handler, "return_dto", None))
-
-
-def create_dto_schema(
-    dto: type[AbstractDTO[Any]], *, field_definition: FieldDefinition, route_handler: Any, schema_creator: SchemaCreator
-) -> Schema | Reference:
-    """Generate a transfer-model OpenAPI schema from a Litestar DTO."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.create_dto_schema(
-            dto, field_definition=field_definition, route_handler=route_handler, schema_creator=schema_creator
-        )
-    create_openapi_schema = cast("Any", dto.create_openapi_schema)
-    return cast(
-        "Schema | Reference",
-        create_openapi_schema(
-            field_definition=field_definition, route_handler=route_handler, schema_creator=schema_creator
-        ),
-    )
 
 
 def _record_json_schema_nulls(
@@ -220,11 +215,25 @@ def _record_json_schema_nulls(
         raw_seq = json_schema.get(json_key)
         converted_seq = getattr(converted, attr, None)
         if isinstance(raw_seq, list) and isinstance(converted_seq, list):
-            for raw_child, converted_child in zip(raw_seq, converted_seq, strict=False):
+            target_seq = (
+                converted_seq[1:] if json_key == "allOf" and len(converted_seq) == len(raw_seq) + 1 else converted_seq
+            )
+            for raw_child, converted_child in zip(raw_seq, target_seq, strict=False):
                 _record_json_schema_nulls(raw_child, converted_child, null_fields, null_schemas)
     for json_key, attr in _JSON_SCHEMA_SUBSCHEMA_FIELDS:
-        if json_key in json_schema:
-            _record_json_schema_nulls(json_schema[json_key], getattr(converted, attr, None), null_fields, null_schemas)
+        if json_key not in json_schema:
+            continue
+        raw_child = json_schema[json_key]
+        converted_child = getattr(converted, attr, None)
+        if json_key == "items" and isinstance(raw_child, list):
+            seq_target = (
+                converted_child if isinstance(converted_child, list) else getattr(converted, "prefix_items", None)
+            )
+            if isinstance(seq_target, list):
+                for raw_item, converted_item in zip(raw_child, seq_target, strict=False):
+                    _record_json_schema_nulls(raw_item, converted_item, null_fields, null_schemas)
+        else:
+            _record_json_schema_nulls(raw_child, converted_child, null_fields, null_schemas)
 
 
 class _SchemaRegistry(SchemaRegistry):
@@ -235,10 +244,8 @@ class _SchemaRegistry(SchemaRegistry):
         self.null_fields: dict[int, set[str]] = {}
         self.null_schemas: dict[int, Schema] = {}
 
-    def _convert_json_schema(
-        self, json_schema: dict[str, Any], lookup: Any, source: Any, name: str | None
-    ) -> Schema | Reference:
-        converted = cast("Any", super())._convert_json_schema(json_schema, lookup, source, name)
+    def _convert_json_schema(self, json_schema: dict[str, Any], *args: Any, **kwargs: Any) -> Schema | Reference:
+        converted = cast("Any", super())._convert_json_schema(json_schema, *args, **kwargs)
         _record_json_schema_nulls(json_schema, converted, self.null_fields, self.null_schemas)
         return cast("Schema | Reference", converted)
 
@@ -366,7 +373,7 @@ class _SchemaCreator(SchemaCreator):
         finally:
             self._namespaces.pop()
         if (
-            isinstance(plugin, StructSchemaPlugin)
+            isinstance(plugin, _StructSchemaPlugin)
             and isinstance(annotation, type)
             and issubclass(annotation, msgspec.Struct)
             and annotation.__struct_config__.array_like
@@ -393,31 +400,24 @@ class _SchemaCreator(SchemaCreator):
         return result
 
 
-def _app_type_plugins(app: Litestar) -> tuple[Any, ...]:
-    type_plugin_cls = getattr(litestar_plugins, "TypePlugin", None)
-    get_configurable = getattr(app.plugins, "get_configurable", None)
-    if type_plugin_cls is not None and callable(get_configurable):
-        return tuple(cast("Any", get_configurable(type_plugin_cls)))
-    return ()
-
-
-def _plugin_configs_number(app: Litestar, registry: SchemaRegistry, type_plugins: tuple[Any, ...], mode: str) -> int:
+def _plugin_configs_number(
+    plugin_configs: Any, registry: SchemaRegistry, type_plugins: tuple[Any, ...], mode: str
+) -> int:
     get_number = getattr(registry, "get_plugin_configs_number", None)
     if not callable(get_number):
         return 0
-    app_plugin_configs = getattr(app, "plugin_configs", ())
     return cast(
         "int",
         get_number({
             plugin: config
-            for config in app_plugin_configs
+            for config in plugin_configs
             for plugin in type_plugins
             if isinstance(plugin, config.plugin_class) and config.alters_schema(mode)
         }),
     )
 
 
-def create_schema_creator(app: Litestar, *, schema_mode: str = "decode") -> _SchemaCreator:
+def create_schema_creator(app: Litestar) -> _SchemaCreator:
     """Create an isolated native registry using the application's schema plugins."""
     registry = _SchemaRegistry()
     kwargs: dict[str, Any] = {
@@ -442,28 +442,95 @@ def create_schema_creator(app: Litestar, *, schema_mode: str = "decode") -> _Sch
                 True,
             )
         kwargs["prefer_alias"] = prefer_alias
-    type_plugins = _app_type_plugins(app) if "type_plugins" in _SCHEMA_CREATOR_PARAMS else ()
+    type_plugins: tuple[Any, ...] = ()
     if "type_plugins" in _SCHEMA_CREATOR_PARAMS:
+        type_plugin_cls = getattr(litestar_plugins, "TypePlugin", None)
+        get_configurable = getattr(app.plugins, "get_configurable", None)
+        if type_plugin_cls is not None and callable(get_configurable):
+            type_plugins = tuple(cast("Any", get_configurable(type_plugin_cls)))
         kwargs["type_plugins"] = type_plugins
     if "schema_mode" in _SCHEMA_CREATOR_PARAMS:
-        kwargs["schema_mode"] = schema_mode
+        kwargs["schema_mode"] = "decode"
     if "plugin_configs_number" in _SCHEMA_CREATOR_PARAMS:
-        kwargs["plugin_configs_number"] = _plugin_configs_number(app, registry, type_plugins, schema_mode)
+        kwargs["plugin_configs_number"] = _plugin_configs_number(
+            getattr(app, "plugin_configs", ()), registry, type_plugins, "decode"
+        )
     if "handler_type_encoders" in _SCHEMA_CREATOR_PARAMS:
         kwargs["handler_type_encoders"] = app.type_encoders
+    if "handler_type_decoders" in _SCHEMA_CREATOR_PARAMS:
+        kwargs["handler_type_decoders"] = getattr(app, "type_decoders", None)
     return _SchemaCreator(**kwargs)
 
 
-def schema_creator_for_mode(creator: _SchemaCreator, app: Litestar, mode: str) -> _SchemaCreator:
-    """Return a creator sharing ``creator.schema_registry`` configured for ``mode``."""
-    if "schema_mode" not in _SCHEMA_CREATOR_PARAMS or getattr(creator, "schema_mode", None) == mode:
-        return creator
-    replace_fn = getattr(creator, "replace", None)
-    if not callable(replace_fn):
-        return creator
+def schema_creator_for_mode(
+    creator: _SchemaCreator, app: Litestar, mode: str, *, route_handler: Any = None
+) -> _SchemaCreator:
+    """Return a creator sharing ``creator.schema_registry`` configured for ``mode`` and ``route_handler``."""
+    signature_namespace = (
+        {**app.signature_namespace, **handler_signature_namespace(route_handler)}
+        if route_handler is not None
+        else app.signature_namespace
+    )
+    if "schema_mode" not in _SCHEMA_CREATOR_PARAMS:
+        if route_handler is None or signature_namespace == creator._signature_namespace:
+            return creator
+        v2_kwargs: dict[str, Any] = {
+            "plugins": creator.plugins,
+            "schema_registry": creator.schema_registry,
+            "generate_examples": False,
+            "signature_namespace": signature_namespace,
+        }
+        if "prefer_alias" in _SCHEMA_CREATOR_PARAMS:
+            v2_kwargs["prefer_alias"] = getattr(creator, "prefer_alias", True)
+        return _SchemaCreator(**v2_kwargs)
+
+    plugin_configs = (
+        getattr(route_handler, "plugin_configs", ())
+        if route_handler is not None
+        else getattr(app, "plugin_configs", ())
+    )
     type_plugins = tuple(getattr(creator, "type_plugins", ()))
-    plugin_configs_number = _plugin_configs_number(app, creator.schema_registry, type_plugins, mode)
-    return cast("_SchemaCreator", replace_fn(schema_mode=mode, plugin_configs_number=plugin_configs_number))
+    plugin_configs_number = _plugin_configs_number(plugin_configs, creator.schema_registry, type_plugins, mode)
+    if (
+        route_handler is None
+        and getattr(creator, "schema_mode", None) == mode
+        and getattr(creator, "plugin_configs_number", 0) == plugin_configs_number
+    ):
+        return creator
+
+    encoders = handler_type_encoders(route_handler) if route_handler is not None else app.type_encoders
+    if encoders is None:
+        encoders = app.type_encoders
+    decoders = (
+        getattr(route_handler, "type_decoders", None)
+        if route_handler is not None
+        else getattr(app, "type_decoders", None)
+    )
+    changes: dict[str, Any] = {"schema_mode": mode, "plugin_configs_number": plugin_configs_number}
+    if "signature_namespace" in _SCHEMA_CREATOR_PARAMS:
+        changes["signature_namespace"] = signature_namespace
+    if "handler_type_encoders" in _SCHEMA_CREATOR_PARAMS:
+        changes["handler_type_encoders"] = encoders
+    if "handler_type_decoders" in _SCHEMA_CREATOR_PARAMS:
+        changes["handler_type_decoders"] = decoders
+
+    replace_fn = getattr(creator, "replace", None)
+    if callable(replace_fn):
+        replaced = replace_fn(**changes)
+        if isinstance(replaced, _SchemaCreator):
+            replaced._signature_namespace = signature_namespace
+            return replaced
+
+    fallback_kwargs: dict[str, Any] = {
+        "plugins": creator.plugins,
+        "schema_registry": creator.schema_registry,
+        "generate_examples": False,
+        "signature_namespace": signature_namespace,
+        **changes,
+    }
+    if "type_plugins" in _SCHEMA_CREATOR_PARAMS:
+        fallback_kwargs["type_plugins"] = type_plugins
+    return _SchemaCreator(**fallback_kwargs)
 
 
 def finalize_component_schemas(creator: _SchemaCreator) -> dict[str, Any]:
@@ -471,10 +538,15 @@ def finalize_component_schemas(creator: _SchemaCreator) -> dict[str, Any]:
     return creator.schema_registry.generate_components_schemas()
 
 
-def resolve_annotation(annotation: Any, app: Litestar) -> FieldDefinition:
-    """Resolve direct annotation names through the application's signature namespace."""
+def resolve_annotation(annotation: Any, app: Litestar, *, route_handler: Any = None) -> FieldDefinition:
+    """Resolve direct annotation names through the handler and application signature namespaces."""
     if isinstance(annotation, str):
-        annotation = app.signature_namespace.get(annotation, annotation)
+        namespace = (
+            {**app.signature_namespace, **handler_signature_namespace(route_handler)}
+            if route_handler is not None
+            else app.signature_namespace
+        )
+        annotation = namespace.get(annotation, annotation)
         if isinstance(annotation, str):
             message = f"Unresolved payload annotation {annotation!r} in application signature namespace"
             raise TypeError(message)
@@ -514,7 +586,7 @@ def _resolve_schema_node(node: Schema | Reference, creator: _SchemaCreator) -> S
         return node
     try:
         return creator.schema_registry.from_reference(node).schema
-    except ImproperlyConfiguredException:
+    except (ImproperlyConfiguredException, KeyError):
         return None
 
 
@@ -559,12 +631,19 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
 
 
 def is_undefined_default(value: Any, app: Litestar) -> bool:
-    """Return ``True`` for ``Empty``, ``msgspec.UNSET``, ``PydanticUndefined``, or any plugin undefined sentinel."""
-    if value is Empty or value is msgspec.UNSET:
+    """Return ``True`` for ``Empty``, ``MISSING``, ``msgspec`` sentinels, ``PydanticUndefined``, ``attrs.NOTHING``, or plugin sentinels."""
+    if value is Empty or value is MISSING or value is msgspec.UNSET or value is msgspec.NODEFAULT:
         return True
     pydantic_core = sys.modules.get("pydantic_core")
-    if pydantic_core is not None and value is getattr(pydantic_core, "PydanticUndefined", None):
-        return True
+    if pydantic_core is not None:
+        pydantic_undefined = getattr(pydantic_core, "PydanticUndefined", Empty)
+        if pydantic_undefined is not Empty and value is pydantic_undefined:
+            return True
+    attrs_module = sys.modules.get("attrs")
+    if attrs_module is not None:
+        attrs_nothing = getattr(attrs_module, "NOTHING", Empty)
+        if attrs_nothing is not Empty and value is attrs_nothing:
+            return True
     return any(
         isinstance(plugin, OpenAPISchemaPlugin) and plugin.is_undefined_sentinel(value)
         for plugin in app.plugins.openapi
@@ -657,6 +736,8 @@ def websocket_handler_callback(handler: Any) -> Any:
     callback = handler.fn
     if isinstance(handler, WebsocketListenerRouteHandler):
         callback = getattr(callback, "_fn", callback)
+    if isinstance(callback, AsyncCallable):
+        callback = callback.func
     return unwrap(callback)
 
 
@@ -737,9 +818,14 @@ def websocket_content_type(handler: Any, field: FieldDefinition, *, sending: boo
     """Describe native logical serialization separately from text/binary frame carriage."""
     if (handler_return_dto(handler) if sending else handler_data_dto(handler)) is not None:
         return "application/json"
-    if field.annotation is str:
+    target = field
+    if sending and isinstance(handler, WebsocketListenerRouteHandler) and field.is_optional:
+        non_null = [inner for inner in field.inner_types if not inner.is_none_type]
+        if len(non_null) == 1:
+            target = non_null[0]
+    if target.annotation is str:
         return "text/plain"
-    if field.annotation is bytes:
+    if target.annotation is bytes:
         return "application/octet-stream"
     if isinstance(handler, WebSocketStreamHandler) and (field.annotation is Any or field.is_union):
         return None
@@ -756,8 +842,18 @@ class DTOPayload:
 
     def create_schema(self, creator: SchemaCreator) -> Schema | Reference:
         """Delegate transfer-model generation to the registered DTO."""
-        return create_dto_schema(
-            self.dto, field_definition=self.field, route_handler=self.route_handler, schema_creator=creator
+        if IS_LITESTAR_V2:
+            from litestar_asyncapi import _v2
+
+            return _v2.create_dto_schema(
+                self.dto, field_definition=self.field, route_handler=self.route_handler, schema_creator=creator
+            )
+        create_openapi_schema = cast("Any", self.dto.create_openapi_schema)
+        return cast(
+            "Schema | Reference",
+            create_openapi_schema(
+                field_definition=self.field, route_handler=self.route_handler, schema_creator=creator
+            ),
         )
 
 

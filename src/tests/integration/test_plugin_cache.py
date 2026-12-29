@@ -122,6 +122,13 @@ def test_request_host_and_nested_document_mutations_do_not_change_cached_json() 
 
 
 def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
+    """Verify plugin inheritance, slots, and cache invalidation on dynamic ``app.register``.
+
+    Upstream Litestar 3.0.0b0 resets ``app.routes`` when ``Litestar.register()`` runs
+    after startup, so asserting exact equality with ``app.routes`` verifies cache
+    invalidation across both versions while Litestar 2 also preserves ``/initial``.
+    """
+
     @websocket_listener("/initial")
     async def initial(data: str) -> str:
         return data

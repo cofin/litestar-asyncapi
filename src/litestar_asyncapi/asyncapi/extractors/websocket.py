@@ -74,6 +74,7 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
             continue
         for operation in operations:
             operation.provenance = f"route {route.path_format} handler {websocket_handler_name(route.route_handler)}"
+            operation.route_handler = route.route_handler
         channels.append(
             DiscoveredChannel(
                 route_identity=route,
@@ -165,6 +166,7 @@ def _infer_operations_from_handler(
             DiscoveredOperation(
                 action=action,
                 provenance=websocket_handler_name(route_handler),
+                route_handler=route_handler,
                 operation_id=f"{websocket_handler_name(route_handler)}_{action.value}",
                 messages=[
                     MessageDefinition(
@@ -215,7 +217,7 @@ def _apply_decorator_overrides(
     for action, override in raw_metadata.operations.items():
         operation = by_action.get(action)
         if operation is None:
-            operation = DiscoveredOperation(action=action, provenance=str(route_handler))
+            operation = DiscoveredOperation(action=action, provenance=str(route_handler), route_handler=route_handler)
             operations.append(operation)
         for item in fields(OperationDefinition):
             value = getattr(override, item.name)
@@ -251,6 +253,7 @@ def _infer_raw_websocket_operations(route_handler: Any) -> list[DiscoveredOperat
     return [
         DiscoveredOperation(
             provenance=str(route_handler),
+            route_handler=route_handler,
             action=OperationAction.RECEIVE,
             operation_id=f"{handler_name}_receive",
             summary="Receive message",
@@ -264,6 +267,7 @@ def _infer_raw_websocket_operations(route_handler: Any) -> list[DiscoveredOperat
         ),
         DiscoveredOperation(
             provenance=str(route_handler),
+            route_handler=route_handler,
             action=OperationAction.SEND,
             operation_id=f"{handler_name}_send",
             summary="Send message",

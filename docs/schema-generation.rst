@@ -34,9 +34,9 @@ is converted to Draft07. A schema construct with no Draft07 equivalent, such as 
 dynamic reference, raises an error that names its location.
 
 Optional fields keep their ``null`` alternative and their default (``{"type":
-["integer", "null"]}`` on Litestar 3 and ``oneOf`` on Litestar 2). Model
-aliases, msgspec array-like structs, recursive models, and DTO transfer shapes
-produce the shape that goes over the wire.
+["integer", "null"]}`` or ``anyOf`` on Litestar 3, and ``oneOf`` on Litestar 2).
+Model aliases, msgspec array-like structs, recursive models, and DTO transfer
+shapes produce the shape that goes over the wire.
 
 Tuple and schema dialect
 ------------------------

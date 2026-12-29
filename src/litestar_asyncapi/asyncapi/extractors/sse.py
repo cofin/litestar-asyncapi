@@ -103,12 +103,14 @@ def extract_sse_channels(
                     DiscoveredOperation(
                         action=OperationAction.SEND,
                         provenance=provenance,
+                        route_handler=handler,
                         messages=[MessageDefinition(payload=Schema(), content_type=SSE_CONTENT_TYPE)],
                     )
                 ],
             )
             for operation in operations:
                 operation.provenance = provenance
+                operation.route_handler = handler
                 for message in operation.messages or []:
                     message.content_type = SSE_CONTENT_TYPE
             channels.append(

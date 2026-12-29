@@ -25,7 +25,8 @@ from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, asyncapi_message, asyncapi_operation
-from litestar_asyncapi._compat import IS_LITESTAR_V2, iter_channels_plugins, normalize_schema
+from litestar_asyncapi import _compat as compat_module
+from litestar_asyncapi._compat import IS_LITESTAR_V2, _record_json_schema_nulls, iter_channels_plugins, normalize_schema
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
@@ -71,7 +72,10 @@ def test_msgspec_inheritance_alias_and_tag() -> None:
     assert schema["properties"]["id"]["type"] == "integer"
     assert schema["properties"]["userName"]["type"] == "string"
     tag_schema = schema["properties"]["type"]
-    assert tag_schema.get("const") == "child" or tag_schema.get("enum") == ["child"]
+    if "schema_mode" in compat_module._SCHEMA_CREATOR_PARAMS:
+        assert tag_schema["enum"] == ["child"]
+    else:
+        assert tag_schema["const"] == "child"
 
 
 def test_mutual_recursion_and_finalized_references() -> None:
@@ -136,9 +140,11 @@ def test_array_like_struct_uses_wire_order_and_accepts_default_tail() -> None:
     root = generator.generate(ArrayMessage)
     schema = next(iter(generator.components().values()))
     assert schema["type"] == "array"
-    assert [
-        item.get("const") or (item["enum"][0] if item.get("enum") else item.get("type")) for item in schema["items"]
-    ] == ["message", "integer", "string"]
+    if "schema_mode" in compat_module._SCHEMA_CREATOR_PARAMS:
+        assert schema["items"][0]["enum"] == ["message"]
+    else:
+        assert schema["items"][0]["const"] == "message"
+    assert [item["type"] for item in schema["items"][1:]] == ["integer", "string"]
     assert schema["minItems"] == 2
     assert "maxItems" not in schema
     assert msgspec.json.decode(msgspec.json.encode(ArrayMessage(1))) == ["message", 1, "default"]
@@ -563,6 +569,7 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
         second: Row
         opt_ge_le: Annotated[int, msgspec.Meta(ge=0, le=0)] = 0
         opt_gt_lt: Annotated[float, msgspec.Meta(gt=0, lt=0)] = 0.0
+        opt_nullable_zero: Annotated[int, msgspec.Meta(ge=0, le=0)] | None = None
 
     gen = AsyncAPISchemaGenerator()
     holder_schema = gen.generate(Holder)
@@ -577,6 +584,15 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
     assert holder_props["opt_ge_le"]["maximum"] == 0
     assert holder_props["opt_gt_lt"]["exclusiveMinimum"] == 0
     assert holder_props["opt_gt_lt"]["exclusiveMaximum"] == 0
+    nullable_zero = holder_props["opt_nullable_zero"]
+    assert nullable_zero["default"] is None
+    if "schema_mode" in compat_module._SCHEMA_CREATOR_PARAMS:
+        int_branch = next(branch for branch in nullable_zero["anyOf"] if branch.get("type") == "integer")
+        assert int_branch["minimum"] == 0
+        assert int_branch["maximum"] == 0
+    else:
+        assert nullable_zero["minimum"] == 0
+        assert nullable_zero["maximum"] == 0
 
     row_field = FieldDefinition.from_annotation(Row)
     registered_row = gen._creator.schema_registry.from_reference(
@@ -588,3 +604,31 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
     second_gen = AsyncAPISchemaGenerator()
     assert _default_app() is gen._app is second_gen._app
     assert gen._creator is not second_gen._creator
+
+
+def test_json_schema_null_default_and_const_recording() -> None:
+    null_fields: dict[int, set[str]] = {}
+    null_schemas: dict[int, OpenAPISchema] = {}
+    converted = OpenAPISchema(
+        properties={"maybe": OpenAPISchema(type="string", default=None)},
+        prefix_items=[OpenAPISchema(const=None)],
+        all_of=[OpenAPISchema(type="object"), OpenAPISchema(default=None)],
+    )
+    raw_json_schema = {
+        "properties": {"maybe": {"type": "string", "default": None}},
+        "items": [{"const": None}],
+        "allOf": [{"default": None}],
+    }
+    _record_json_schema_nulls(raw_json_schema, converted, null_fields, null_schemas)
+    normalized = normalize_schema(converted, null_fields)
+    assert normalized["properties"]["maybe"]["default"] is None
+    assert normalized["prefixItems"][0]["const"] is None
+    assert normalized["allOf"][1]["default"] is None
+
+    class NullableModel(BaseModel):
+        maybe: str | None = None
+
+    generator = AsyncAPISchemaGenerator(Litestar([], plugins=[PydanticPlugin()]))
+    generator.generate(NullableModel)
+    props = next(iter(generator.components().values()))["properties"]
+    assert props["maybe"]["default"] is None

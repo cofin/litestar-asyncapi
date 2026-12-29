@@ -1,6 +1,6 @@
 """Litestar 2.x compatibility helpers isolated for clean removal at Litestar 3.0 GA."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar, cast
 
 from litestar.types import Empty
 
@@ -18,6 +18,7 @@ __all__ = (
     "handler_data_dto",
     "handler_path_parameters",
     "handler_return_dto",
+    "handler_signature_namespace",
     "handler_type_encoders",
     "kwarg_default",
     "should_include_handler",
@@ -63,10 +64,12 @@ def handler_path_parameters(
     handler: Any, path_parameters: "dict[str, PathParameterDefinition]"
 ) -> "dict[str, FieldDefinition]":
     """Extract non-DI, non-reserved path parameter fields from a Litestar 2 route handler."""
-    from litestar.constants import RESERVED_KWARGS
-    from litestar.params import DependencyKwarg
+    from litestar import constants as litestar_constants
+    from litestar import params as litestar_params
 
-    reserved = frozenset((*RESERVED_KWARGS, "receive", "send", "connection_lifespan_dependencies"))
+    reserved_kwargs: tuple[str, ...] = getattr(litestar_constants, "RESERVED_KWARGS", ())
+    dependency_kwarg: type[Any] | tuple[type[Any], ...] = getattr(litestar_params, "DependencyKwarg", ())
+    reserved = frozenset((*reserved_kwargs, "receive", "send", "connection_lifespan_dependencies"))
     sig_params = handler.parsed_fn_signature.parameters
     dependencies = set(handler.resolve_dependencies())
     result: dict[str, FieldDefinition] = {}
@@ -76,7 +79,7 @@ def handler_path_parameters(
             field_def is None
             or name in reserved
             or name in dependencies
-            or isinstance(field_def.kwarg_definition, DependencyKwarg)
+            or isinstance(field_def.kwarg_definition, dependency_kwarg)
         ):
             continue
         result[name] = field_def
@@ -93,14 +96,19 @@ def handler_type_encoders(handler: Any) -> Any:
     return handler.resolve_type_encoders()
 
 
+def handler_signature_namespace(handler: Any) -> dict[str, Any]:
+    """Resolve the signature namespace from a Litestar 2 route handler."""
+    return cast("dict[str, Any]", handler.resolve_signature_namespace())
+
+
 def handler_data_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
     """Resolve the data DTO from a Litestar 2 route handler."""
-    return handler.resolve_data_dto()  # type: ignore[no-any-return]
+    return cast("type[AbstractDTO[Any]] | None", handler.resolve_data_dto())
 
 
 def handler_return_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
     """Resolve the return DTO from a Litestar 2 route handler."""
-    return handler.resolve_return_dto()  # type: ignore[no-any-return]
+    return cast("type[AbstractDTO[Any]] | None", handler.resolve_return_dto())
 
 
 def create_dto_schema(
@@ -111,6 +119,10 @@ def create_dto_schema(
     schema_creator: "SchemaCreator",
 ) -> "Schema | Reference":
     """Generate an OpenAPI schema from a Litestar 2 DTO using ``handler_id``."""
-    return dto.create_openapi_schema(
-        field_definition=field_definition, handler_id=route_handler.handler_id, schema_creator=schema_creator
+    create_openapi_schema = cast("Any", dto.create_openapi_schema)
+    return cast(
+        "Schema | Reference",
+        create_openapi_schema(
+            field_definition=field_definition, handler_id=route_handler.handler_id, schema_creator=schema_creator
+        ),
     )

@@ -1,5 +1,8 @@
 """Integration tests for AsyncAPI documentation routes, guards, mounts, and renderers."""
 
+import json
+import re
+
 import pytest
 from litestar import Litestar, Router, asgi, get
 from litestar.di import NamedDependency
@@ -184,7 +187,11 @@ def test_empty_ui_path_and_concurrent_react_and_scalar_renderers() -> None:
         scalar = client.get("/asyncapi/scalar")
         assert react.status_code == 200
         assert scalar.status_code == 200
-        assert 'entry="react"' in react.text or '"entry": "react"' in react.text or "bootstrap.js" in react.text
+        react_match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', react.text)
+        scalar_match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', scalar.text)
+        assert react_match is not None and scalar_match is not None
+        assert json.loads(react_match.group(1))["entry"] == "react"
+        assert json.loads(scalar_match.group(1))["entry"] == "scalar"
         assert "/asyncapi/scalar" in react.text
         assert "/asyncapi/" in scalar.text
 

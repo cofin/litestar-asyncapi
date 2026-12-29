@@ -17,7 +17,7 @@ from litestar.utils.path import normalize_path
 
 from litestar_asyncapi._compat import (
     ChannelsPluginTopics,
-    ConfigurablePlugin,
+    ConfigurablePlugin,  # pyright: ignore[reportAttributeAccessIssue]
     channels_plugin_topics,
     handler_type_encoders,
 )
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from litestar import Litestar
     from litestar.config.app import AppConfig
     from litestar.handlers import HTTPRouteHandler
-    from litestar.routes import BaseRoute
 
     from litestar_asyncapi.config import AsyncAPIConfig
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
@@ -102,7 +101,7 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         self._cached_schema = None
         self._cached_json = None
 
-    def receive_route(self, route: "BaseRoute") -> None:
+    def receive_route(self, route: Any) -> None:
         """Invalidate cached documents when routes are dynamically registered."""
         del route
         self.clear_cache()

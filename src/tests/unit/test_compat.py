@@ -1,28 +1,40 @@
 """Unit tests for the Litestar-3-first compatibility facade."""
 
 import sys
-from dataclasses import dataclass
-from typing import Literal
+from collections.abc import AsyncGenerator
+from dataclasses import MISSING, dataclass
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, Literal
 
+import attrs
+import msgspec
 import pytest
-from litestar import Litestar, Router, websocket_listener
+from litestar import Litestar, Router, WebSocket, websocket, websocket_listener
 from litestar.dto import DataclassDTO, DTOConfig
+from litestar.handlers.websocket_handlers.stream import websocket_stream
+from litestar.openapi.spec import Reference, Schema
 from litestar.params import FromPath, FromQuery, PathParameter
+from litestar.plugins import pydantic as litestar_pydantic
 from litestar.plugins.pydantic import PydanticPlugin
 from litestar.routes.websocket import WebSocketRoute
+from litestar.types import Empty
 from litestar.typing import FieldDefinition
 from pydantic import BaseModel, Field
+from pydantic.fields import PydanticUndefined
 
-from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, AsyncAPIRouteConfig
+from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, AsyncAPIRouteConfig, asyncapi_message
 from litestar_asyncapi import _compat as compat_module
 from litestar_asyncapi._compat import (
     IS_LITESTAR_V2,
     DTOPayload,
     create_schema_creator,
+    finalize_component_schemas,
     handler_data_dto,
     handler_return_dto,
     handler_type_encoders,
+    is_undefined_default,
     websocket_handler_callback,
+    websocket_handler_name,
 )
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
@@ -49,6 +61,33 @@ def test_websocket_handler_callback_works_pre_and_post_registration() -> None:
     app = Litestar([echo])
     registered = next(route.route_handler for route in app.routes if isinstance(route, WebSocketRoute))
     assert websocket_handler_callback(registered).__name__ == "echo"
+
+
+def test_sync_websocket_listener_unwraps_async_callable_and_optional_content_types() -> None:
+    @websocket_listener("/sync-text")
+    def sync_text(data: str) -> str | None:
+        """Echo optional plain text."""
+        return data
+
+    @websocket_listener("/sync-bytes")
+    def sync_bytes(data: bytes) -> bytes | None:
+        return data
+
+    app = Litestar([sync_text, sync_bytes])
+    handlers = {route.path_format: route.route_handler for route in app.routes if isinstance(route, WebSocketRoute)}
+    assert websocket_handler_callback(handlers["/sync-text"]).__name__ == "sync_text"
+    assert websocket_handler_name(handlers["/sync-text"]) == "sync_text"
+
+    document = AsyncAPIGenerator(app, AsyncAPIConfig(use_handler_docstrings=True)).build_schema()
+    assert {"sync_text_receive", "sync_text_send", "sync_bytes_receive", "sync_bytes_send"} == set(
+        document["operations"]
+    )
+    assert document["operations"]["sync_text_receive"]["description"] == "Echo optional plain text."
+    assert document["operations"]["sync_text_send"]["description"] == "Echo optional plain text."
+    assert document["channels"]["/sync-text"]["messages"]["sync_text_send"]["contentType"] == "text/plain"
+    assert (
+        document["channels"]["/sync-bytes"]["messages"]["sync_bytes_send"]["contentType"] == "application/octet-stream"
+    )
 
 
 def test_handler_attribute_helpers_and_dto_payload() -> None:
@@ -82,7 +121,14 @@ def test_handler_attribute_helpers_and_dto_payload() -> None:
     creator = create_schema_creator(app)
     payload = DTOPayload(FieldDefinition.from_annotation(Item), PublicDTO, handler)
     schema = payload.create_schema(creator)
-    assert schema is not None
+    components = finalize_component_schemas(creator)
+    if isinstance(schema, Reference):
+        component = components[schema.ref.split("/")[-1]]
+    else:
+        assert isinstance(schema, Schema)
+        component = schema
+    assert component.properties is not None
+    assert set(component.properties) == {"value"}
 
 
 @pytest.mark.skipif(IS_LITESTAR_V2, reason="Litestar 3 native request_parameter_definitions behavior")
@@ -114,23 +160,65 @@ def test_v2_module_is_not_imported_on_litestar_v3() -> None:
     assert "litestar_asyncapi._v2" not in sys.modules
 
 
-def test_schema_creator_tolerates_removed_prefer_alias_and_type_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("has_type_plugins", [False, True])
+def test_schema_creator_tolerates_removed_prefer_alias_and_type_plugins(
+    monkeypatch: pytest.MonkeyPatch, has_type_plugins: bool
+) -> None:
     captured: dict[str, object] = {}
 
-    class StubCreator:
-        def __init__(self, **kwargs: object) -> None:
-            captured.update(kwargs)
+    class StubCreatorWithoutTypePlugins:
+        def __init__(
+            self,
+            *,
+            plugins: object,
+            schema_registry: object,
+            generate_examples: bool = False,
+            signature_namespace: object = None,
+        ) -> None:
+            captured.update(
+                plugins=plugins,
+                schema_registry=schema_registry,
+                generate_examples=generate_examples,
+                signature_namespace=signature_namespace,
+            )
 
-    monkeypatch.setattr(
-        compat_module, "_SCHEMA_CREATOR_PARAMS", frozenset({"plugins", "schema_registry", "type_plugins"})
-    )
-    monkeypatch.setattr(compat_module, "_SchemaCreator", StubCreator)
+    class StubCreatorWithTypePlugins(StubCreatorWithoutTypePlugins):
+        def __init__(
+            self,
+            *,
+            plugins: object,
+            schema_registry: object,
+            type_plugins: tuple[object, ...] = (),
+            generate_examples: bool = False,
+            signature_namespace: object = None,
+        ) -> None:
+            super().__init__(
+                plugins=plugins,
+                schema_registry=schema_registry,
+                generate_examples=generate_examples,
+                signature_namespace=signature_namespace,
+            )
+            captured["type_plugins"] = type_plugins
+
+    params = {"plugins", "schema_registry", "generate_examples", "signature_namespace"}
+    stub_cls: type[object] = StubCreatorWithoutTypePlugins
+    if has_type_plugins:
+        params.add("type_plugins")
+        stub_cls = StubCreatorWithTypePlugins
+
+    monkeypatch.setattr(compat_module, "_SCHEMA_CREATOR_PARAMS", frozenset(params))
+    monkeypatch.setattr(compat_module, "_SchemaCreator", stub_cls)
     create_schema_creator(Litestar([]))
     assert "prefer_alias" not in captured
     assert "schema_registry" in captured
+    assert ("type_plugins" in captured) is has_type_plugins
+    if has_type_plugins:
+        assert isinstance(captured["type_plugins"], tuple)
 
 
-@pytest.mark.skipif(IS_LITESTAR_V2, reason="Litestar 3 schema_mode decode/encode separation")
+@pytest.mark.skipif(
+    "schema_mode" not in compat_module._SCHEMA_CREATOR_PARAMS, reason="Litestar 3 schema_mode decode/encode separation"
+)
 def test_v3_receive_and_send_use_decode_and_encode_schema_modes() -> None:
     class Event(BaseModel):
         user_name: str = Field(alias="userName")
@@ -142,6 +230,114 @@ def test_v3_receive_and_send_use_decode_and_encode_schema_modes() -> None:
     app = Litestar([events], plugins=[PydanticPlugin(prefer_alias=False)])
     document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
     schemas = document["components"]["schemas"]
-    if "Event-Input" in schemas and "Event-Output" in schemas:
-        assert "userName" in schemas["Event-Input"]["properties"]
-        assert "user_name" in schemas["Event-Output"]["properties"]
+    messages = document["channels"]["/events"]["messages"]
+
+    receive_ref = messages["events_receive"]["payload"]["$ref"].split("/")[-1]
+    send_ref = messages["events_send"]["payload"]["$ref"].split("/")[-1]
+    assert receive_ref != send_ref
+    assert "userName" in schemas[receive_ref]["properties"]
+    assert "user_name" not in schemas[receive_ref]["properties"]
+    assert "user_name" in schemas[send_ref]["properties"]
+    assert "userName" not in schemas[send_ref]["properties"]
+
+
+@pytest.mark.skipif(
+    "schema_mode" not in compat_module._SCHEMA_CREATOR_PARAMS, reason="Litestar 3 schema_mode decode/encode separation"
+)
+def test_v3_send_only_does_not_leak_ghost_input_schema() -> None:
+    class OutboundEvent(BaseModel):
+        user_name: str = Field(alias="userName")
+
+    @websocket_stream("/events-out", signature_namespace={"OutboundEvent": OutboundEvent})
+    async def stream_events() -> AsyncGenerator[OutboundEvent, None]:
+        if TYPE_CHECKING:  # pragma: no cover
+            yield OutboundEvent(userName="ada")
+
+    app = Litestar([stream_events], plugins=[PydanticPlugin(prefer_alias=False)])
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    schemas = document["components"]["schemas"]
+    send_ref = document["channels"]["/events-out"]["messages"]["stream_events_send"]["payload"]["$ref"].split("/")[-1]
+
+    assert list(schemas) == [send_ref]
+    assert not any(name.endswith("-Input") for name in schemas)
+    assert "user_name" in schemas[send_ref]["properties"]
+    assert "userName" not in schemas[send_ref]["properties"]
+
+
+def test_handler_scoped_signature_namespace_and_type_encoders() -> None:
+    class ScopedToken:
+        def __init__(self, raw: str) -> None:
+            self.raw = raw
+
+    @dataclass
+    class ScopedPayload:
+        token: str
+
+    @asyncapi_message(action="send", payload="ScopedPayload", examples=[ScopedToken("abc")])
+    @websocket("/scoped")
+    async def scoped_ws(socket: WebSocket) -> None:
+        return None
+
+    router = Router(
+        "/api",
+        route_handlers=[scoped_ws],
+        signature_namespace={"ScopedPayload": ScopedPayload},
+        type_encoders={ScopedToken: lambda value: f"tok:{value.raw}"},
+    )
+    document = AsyncAPIGenerator(Litestar([router]), AsyncAPIConfig()).build_schema()
+    message = next(iter(document["channels"]["/api/scoped"]["messages"].values()))
+    schema_key = message["payload"]["$ref"].split("/")[-1]
+    assert document["components"]["schemas"][schema_key]["properties"]["token"]["type"] == "string"
+    assert message["examples"] == [{"payload": "tok:abc"}]
+
+
+@pytest.mark.skipif(
+    "schema_mode" not in compat_module._SCHEMA_CREATOR_PARAMS or not hasattr(litestar_pydantic, "PydanticConfig"),
+    reason="Litestar 3 handler-scoped PydanticConfig support",
+)
+def test_v3_handler_scoped_pydantic_config_alters_send_schema() -> None:
+    pydantic_config_cls: Any = litestar_pydantic.PydanticConfig
+
+    class ScopedModel(BaseModel):
+        user_name: str = Field(alias="userName")
+
+    @websocket_stream("/plain", signature_namespace={"ScopedModel": ScopedModel})
+    async def plain_stream() -> AsyncGenerator[ScopedModel, None]:
+        if TYPE_CHECKING:  # pragma: no cover
+            yield ScopedModel(userName="ada")
+
+    @websocket_stream(
+        "/aliased",
+        signature_namespace={"ScopedModel": ScopedModel},
+        plugin_configs=[pydantic_config_cls(by_alias=True)],
+    )
+    async def aliased_stream() -> AsyncGenerator[ScopedModel, None]:
+        if TYPE_CHECKING:  # pragma: no cover
+            yield ScopedModel(userName="ada")
+
+    app = Litestar([plain_stream, aliased_stream], plugins=[PydanticPlugin(prefer_alias=False)])
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    schemas = document["components"]["schemas"]
+    plain_ref = document["channels"]["/plain"]["messages"]["plain_stream_send"]["payload"]["$ref"].split("/")[-1]
+    aliased_ref = document["channels"]["/aliased"]["messages"]["aliased_stream_send"]["payload"]["$ref"].split("/")[-1]
+
+    assert "user_name" in schemas[plain_ref]["properties"]
+    assert "userName" not in schemas[plain_ref]["properties"]
+    assert "userName" in schemas[aliased_ref]["properties"]
+    assert "user_name" not in schemas[aliased_ref]["properties"]
+
+
+@pytest.mark.parametrize(
+    "sentinel", [Empty, MISSING, msgspec.UNSET, msgspec.NODEFAULT, PydanticUndefined, attrs.NOTHING]
+)
+def test_is_undefined_default_recognizes_sentinels(sentinel: object) -> None:
+    app = Litestar([], plugins=[PydanticPlugin()])
+    assert is_undefined_default(sentinel, app) is True
+
+
+def test_is_undefined_default_never_treats_none_as_undefined(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = Litestar([], plugins=[PydanticPlugin()])
+    assert is_undefined_default(None, app) is False
+    monkeypatch.setitem(sys.modules, "pydantic_core", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "attrs", SimpleNamespace())
+    assert is_undefined_default(None, app) is False

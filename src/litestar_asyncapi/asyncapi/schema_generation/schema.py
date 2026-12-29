@@ -80,17 +80,22 @@ class AsyncAPISchemaGenerator:
         self._outputs: list[tuple[Any, dict[str, Any], str]] = []
 
     def generate(
-        self, type_or_field: Any, *, provenance: str | None = None, mode: Literal["decode", "encode"] = "decode"
+        self,
+        type_or_field: Any,
+        *,
+        provenance: str | None = None,
+        mode: Literal["decode", "encode"] = "decode",
+        route_handler: Any = None,
     ) -> dict[str, Any] | bool:
         """Generate a payload schema, retaining native references until component finalization."""
         if isinstance(type_or_field, MultiFormatSchema):
             return type_or_field.to_schema()
         try:
-            creator = schema_creator_for_mode(self._creator, self._app, mode)
+            creator = schema_creator_for_mode(self._creator, self._app, mode, route_handler=route_handler)
             field = (
                 type_or_field.field
                 if isinstance(type_or_field, DTOPayload)
-                else resolve_annotation(type_or_field, self._app)
+                else resolve_annotation(type_or_field, self._app, route_handler=route_handler)
             )
             native = (
                 type_or_field.create_schema(creator)
@@ -135,9 +140,14 @@ class AsyncAPISchemaGenerator:
                 raise ImproperlyConfiguredException(self._component_error(name, normalized, error.detail)) from error
         return exported
 
-    def declared_examples(self, type_or_field: Any) -> list[Any] | None:
+    def declared_examples(
+        self, type_or_field: Any, *, mode: Literal["decode", "encode"] = "decode", route_handler: Any = None
+    ) -> list[Any] | None:
         """Read native schema example declarations without finalizing components."""
-        return declared_schema_examples(resolve_annotation(type_or_field, self._app), self._creator)
+        creator = schema_creator_for_mode(self._creator, self._app, mode, route_handler=route_handler)
+        return declared_schema_examples(
+            resolve_annotation(type_or_field, self._app, route_handler=route_handler), creator
+        )
 
     def _component_error(self, name: str, normalized: dict[str, Any], reason: str) -> str:
         """Describe a component export failure with only the payloads that reference it.
