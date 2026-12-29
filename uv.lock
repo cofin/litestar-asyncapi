@@ -1277,20 +1277,20 @@ dev = [
     { name = "pytest-xdist" },
     { name = "pyyaml" },
     { name = "ruff", specifier = ">=0.7.1" },
-    { name = "shibuya" },
+    { name = "shibuya", specifier = ">=2026.7.12" },
     { name = "slotscheck", specifier = ">=0.16.5" },
-    { name = "sphinx", specifier = ">=7.1.2" },
+    { name = "sphinx", specifier = ">=9.0.0" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
-    { name = "sphinx-design", specifier = ">=0.5.0" },
+    { name = "sphinx-design", specifier = ">=0.7.0" },
     { name = "zizmor", specifier = ">=1.33.0" },
 ]
 docs = [
     { name = "litestar", extras = ["standard", "jwt"] },
     { name = "pyyaml" },
-    { name = "shibuya" },
-    { name = "sphinx", specifier = ">=7.1.2" },
+    { name = "shibuya", specifier = ">=2026.7.12" },
+    { name = "sphinx", specifier = ">=9.0.0" },
     { name = "sphinx-copybutton", specifier = ">=0.5.2" },
-    { name = "sphinx-design", specifier = ">=0.5.0" },
+    { name = "sphinx-design", specifier = ">=0.7.0" },
 ]
 lint = [
     { name = "codespell" },
