@@ -1,1 +1,0 @@
-import{In as e}from"./get-x-badges-DQrapfLe.js";var t=t=>t.split(`/`).slice(1).map(e);export{t};

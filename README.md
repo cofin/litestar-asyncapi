@@ -123,7 +123,7 @@ uv run litestar --app app:app asyncapi export --format yaml --output asyncapi.ya
 
 ### Packaged Renderers and Console
 
-AsyncAPI React component 3.3.5 (React 19.3.1) is the default renderer. Set `DocsConfig(renderer="scalar")` to use Scalar 1.89.0, which omits tuple positions, zero-length bounds, and boolean schemas. With `interactive=True`, Scalar links to the shared React console at `/asyncapi/playground`.
+AsyncAPI React component 3.3.5 (React 19.3.1) is the default renderer. Set `DocsConfig(renderer="scalar")` to use Scalar 1.89.0, which renders boolean payload schemas, zero-length bounds, and `x-litestar-source` / `x-websocket-mode` extensions natively while displaying positional tuples as indexed item variants. With `interactive=True`, Scalar links to the shared React console at `/asyncapi/playground`.
 
 Interaction defaults to off. When enabled, the upstream WebSocket console performs advisory checks only: **Send transmits entered text even when it is invalid**. Supported JSON object and array contracts can connect to explicit `ws` or `wss` servers; binary, plain-text, JSON-string, and ambiguous contracts stay documentation-only. The application must enforce its own validation and authorization.
 

@@ -175,3 +175,29 @@ def test_shared_renderer_configuration_is_not_mutated() -> None:
 def test_scalar_cannot_claim_interactive_support() -> None:
     with pytest.raises(ValueError, match="Scalar does not support interactive WebSockets"):
         AsyncAPIUIRenderPlugin(renderer="scalar", interactive=True)
+
+
+def test_scalar_notice_and_custom_config_forwarding() -> None:
+    custom_config = {
+        "showExtensions": ["x-litestar-source", "x-custom"],
+        "sources": [
+            {"title": "HTTP API", "url": "/schema/openapi.json"},
+            {"title": "AsyncAPI", "url": "/asyncapi/asyncapi.json"},
+        ],
+    }
+    plugin = AsyncAPIPlugin(
+        AsyncAPIConfig(
+            docs=DocsConfig(render_plugins=[AsyncAPIUIRenderPlugin(renderer="scalar", config=custom_config)])
+        )
+    )
+    with TestClient(Litestar(plugins=[plugin])) as client:
+        response = client.get("/asyncapi/")
+    assert response.status_code == 200
+    assert "Scalar displays positional tuples as indexed item variants" in response.text
+    assert "zero-length bounds" not in response.text
+    assert "boolean payload schemas" not in response.text
+    match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', response.text)
+    assert match is not None
+    options = json.loads(match[1])["options"]
+    assert options["showExtensions"] == custom_config["showExtensions"]
+    assert options["sources"] == custom_config["sources"]

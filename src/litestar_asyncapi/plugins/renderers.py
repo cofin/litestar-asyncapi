@@ -68,7 +68,7 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         )
         escaped_title = html.escape(title, quote=True)
         limitation = (
-            '<p role="note">Scalar currently omits tuple positions, zero-length bounds and boolean payload schemas. '
+            '<p role="note">Scalar displays positional tuples as indexed item variants rather than fixed-order arrays. '
             "Use the JSON download for the complete contract.</p>"
             if self.renderer == "scalar"
             else ""

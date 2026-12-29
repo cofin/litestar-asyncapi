@@ -1,100 +1,100 @@
 {
-  "_ExploreScalarModal3.vue-3sATdUlU.js": {
-    "file": "assets/ExploreScalarModal3.vue-3sATdUlU.js",
+  "_ExploreScalarModal3.vue-m4406m1p.js": {
+    "file": "assets/ExploreScalarModal3.vue-m4406m1p.js",
     "name": "ExploreScalarModal3.vue",
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js",
-      "_color-mode-D9dPTP8b.js",
-      "_use-register-link-D43TRkkH.js",
-      "_ScalarIconGlobe-Dh2UJcpg.js",
-      "__plugin-vue_export-helper-PMylgQY8.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js",
+      "_color-mode-DoiN1yvo.js",
+      "_use-register-link-CMHKwLNC.js",
+      "_ScalarIconGlobe-DmOSYVTq.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js"
     ]
   },
-  "_ModifyConfigurationForm2.vue-DYgzJonx.js": {
-    "file": "assets/ModifyConfigurationForm2.vue-DYgzJonx.js",
+  "_ModifyConfigurationForm2.vue-DFq3MYLx.js": {
+    "file": "assets/ModifyConfigurationForm2.vue-DFq3MYLx.js",
     "name": "ModifyConfigurationForm2.vue",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
-      "_color-mode-D9dPTP8b.js",
-      "_use-register-link-D43TRkkH.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_ScalarCheckboxInput-CUPpA7rI.js"
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
+      "_color-mode-DoiN1yvo.js",
+      "_use-register-link-CMHKwLNC.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_ScalarCheckboxInput-BOd95jui.js"
     ]
   },
-  "_ScalarCheckboxInput-CUPpA7rI.js": {
-    "file": "assets/ScalarCheckboxInput-CUPpA7rI.js",
+  "_ScalarCheckboxInput-BOd95jui.js": {
+    "file": "assets/ScalarCheckboxInput-BOd95jui.js",
     "name": "ScalarCheckboxInput",
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js"
     ]
   },
-  "_ScalarColorModeToggle2.vue-UY7YCGe3.js": {
-    "file": "assets/ScalarColorModeToggle2.vue-UY7YCGe3.js",
+  "_ScalarColorModeToggle2.vue-BGoF6Gfd.js": {
+    "file": "assets/ScalarColorModeToggle2.vue-BGoF6Gfd.js",
     "name": "ScalarColorModeToggle2.vue",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "_color-mode-D9dPTP8b.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_auth-CR9TYqec.js"
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "_color-mode-DoiN1yvo.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_auth-DrldeBn8.js"
     ]
   },
-  "_ScalarIconGlobe-Dh2UJcpg.js": {
-    "file": "assets/ScalarIconGlobe-Dh2UJcpg.js",
+  "_ScalarIconGlobe-DmOSYVTq.js": {
+    "file": "assets/ScalarIconGlobe-DmOSYVTq.js",
     "name": "ScalarIconGlobe",
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js"
     ]
   },
-  "_ScalarTextInput-BUoauOAV.js": {
-    "file": "assets/ScalarTextInput-BUoauOAV.js",
+  "_ScalarTextInput-DYB-X5hy.js": {
+    "file": "assets/ScalarTextInput-DYB-X5hy.js",
     "name": "ScalarTextInput",
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js"
     ]
   },
-  "__plugin-vue_export-helper-PMylgQY8.js": {
-    "file": "assets/_plugin-vue_export-helper-PMylgQY8.js",
+  "__plugin-vue_export-helper-kBOFtB2_.js": {
+    "file": "assets/_plugin-vue_export-helper-kBOFtB2_.js",
     "name": "_plugin-vue_export-helper",
     "imports": [
-      "_preload-helper-BYXays_i.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "_color-mode-D9dPTP8b.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_general-BkdYZ47M.js",
-      "_get-enum-entries-CbzZac04.js",
+      "_view-xKSkbuNh.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "_color-mode-DoiN1yvo.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_general-C8c9X2u7.js",
+      "_get-enum-entries-B-lBGORX.js",
       "_dist-DbJqG5HT.js",
-      "_parse-json-pointer-segments-DRO0d2Kg.js"
+      "_parse-json-pointer-segments-vZxFASrg.js"
     ],
     "dynamicImports": [
       "node_modules/@scalar/openapi-to-markdown/dist/browser.js"
     ]
   },
-  "_auth-CR9TYqec.js": {
-    "file": "assets/auth-CR9TYqec.js",
+  "_auth-DrldeBn8.js": {
+    "file": "assets/auth-DrldeBn8.js",
     "name": "auth",
     "imports": [
-      "_get-x-badges-DQrapfLe.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_general-BkdYZ47M.js"
+      "_get-x-badges-5uoulZyC.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_general-C8c9X2u7.js"
     ]
   },
   "_browser-Bo5tSNwk.js": {
@@ -104,107 +104,107 @@
       "_rolldown-runtime-6O7EAMPj.js"
     ]
   },
-  "_color-mode-D9dPTP8b.js": {
-    "file": "assets/color-mode-D9dPTP8b.js",
+  "_color-mode-DoiN1yvo.js": {
+    "file": "assets/color-mode-DoiN1yvo.js",
     "name": "color-mode",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_general-BkdYZ47M.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_resolve-traits-RXQgGNt8.js",
-      "_parse-json-pointer-segments-DRO0d2Kg.js"
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_general-C8c9X2u7.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_resolve-traits-CuaLNoq5.js",
+      "_parse-json-pointer-segments-vZxFASrg.js"
     ]
   },
   "_dist-DbJqG5HT.js": {
     "file": "assets/dist-DbJqG5HT.js",
     "name": "dist"
   },
-  "_general-BkdYZ47M.js": {
-    "file": "assets/general-BkdYZ47M.js",
+  "_general-C8c9X2u7.js": {
+    "file": "assets/general-C8c9X2u7.js",
     "name": "general",
     "imports": [
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js"
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
-  "_get-enum-entries-CbzZac04.js": {
-    "file": "assets/get-enum-entries-CbzZac04.js",
+  "_get-enum-entries-B-lBGORX.js": {
+    "file": "assets/get-enum-entries-B-lBGORX.js",
     "name": "get-enum-entries",
     "imports": [
-      "_get-x-badges-DQrapfLe.js"
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
-  "_get-resolved-security-scheme-D_2q7UJB.js": {
-    "file": "assets/get-resolved-security-scheme-D_2q7UJB.js",
+  "_get-resolved-security-scheme-DVomqHdx.js": {
+    "file": "assets/get-resolved-security-scheme-DVomqHdx.js",
     "name": "get-resolved-security-scheme",
     "imports": [
-      "_get-x-badges-DQrapfLe.js"
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
   "_get-sdk-installation-entries-BEKsUEZa.js": {
     "file": "assets/get-sdk-installation-entries-BEKsUEZa.js",
     "name": "get-sdk-installation-entries"
   },
-  "_get-x-badges-DQrapfLe.js": {
-    "file": "assets/get-x-badges-DQrapfLe.js",
+  "_get-x-badges-5uoulZyC.js": {
+    "file": "assets/get-x-badges-5uoulZyC.js",
     "name": "get-x-badges",
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_preload-helper-BYXays_i.js",
-      "_reactivity.esm-bundler-D1aao6re.js"
+      "_view-xKSkbuNh.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js"
     ]
   },
-  "_interface-content-folder.svg-BVDonBgt.js": {
-    "file": "assets/interface-content-folder.svg-BVDonBgt.js",
+  "_interface-content-folder.svg-BJkJ1Ivy.js": {
+    "file": "assets/interface-content-folder.svg-BJkJ1Ivy.js",
     "name": "interface-content-folder.svg",
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
-  "_local-storage-DRLuJS5v.js": {
-    "file": "assets/local-storage-DRLuJS5v.js",
+  "_local-storage-CxjYlqoQ.js": {
+    "file": "assets/local-storage-CxjYlqoQ.js",
     "name": "local-storage",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
-      "_color-mode-D9dPTP8b.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_ScalarColorModeToggle2.vue-UY7YCGe3.js",
-      "_general-BkdYZ47M.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_resolve-traits-RXQgGNt8.js",
-      "_parse-json-pointer-segments-DRO0d2Kg.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
+      "_color-mode-DoiN1yvo.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_ScalarColorModeToggle2.vue-BGoF6Gfd.js",
+      "_general-C8c9X2u7.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_resolve-traits-CuaLNoq5.js",
+      "_parse-json-pointer-segments-vZxFASrg.js",
       "_browser-Bo5tSNwk.js",
-      "_auth-CR9TYqec.js",
-      "_resolver-BOFgIWGG.js",
-      "_get-resolved-security-scheme-D_2q7UJB.js"
+      "_auth-DrldeBn8.js",
+      "_resolver-CR99G46h.js",
+      "_get-resolved-security-scheme-DVomqHdx.js"
     ]
   },
-  "_map-hidden-clients-config-YZ4_zFQC.js": {
-    "file": "assets/map-hidden-clients-config-YZ4_zFQC.js",
+  "_map-hidden-clients-config-Dgdi12Oy.js": {
+    "file": "assets/map-hidden-clients-config-Dgdi12Oy.js",
     "name": "map-hidden-clients-config",
     "imports": [
-      "_preload-helper-BYXays_i.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "_color-mode-D9dPTP8b.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_ScalarColorModeToggle2.vue-UY7YCGe3.js",
-      "_ScalarIconGlobe-Dh2UJcpg.js",
-      "_general-BkdYZ47M.js",
+      "_view-xKSkbuNh.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "_color-mode-DoiN1yvo.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_ScalarColorModeToggle2.vue-BGoF6Gfd.js",
+      "_ScalarIconGlobe-DmOSYVTq.js",
+      "_general-C8c9X2u7.js",
       "_browser-Bo5tSNwk.js",
-      "_ScalarCheckboxInput-CUPpA7rI.js",
-      "_interface-content-folder.svg-BVDonBgt.js"
+      "_ScalarCheckboxInput-BOd95jui.js",
+      "_interface-content-folder.svg-BJkJ1Ivy.js"
     ],
     "dynamicImports": [
       "node_modules/@scalar/icons/dist/library/icons/basic-shape-diamond.svg.js",
@@ -238,7 +238,7 @@
       "node_modules/@scalar/icons/dist/library/icons/interface-content-book-open-pages.svg.js",
       "node_modules/@scalar/icons/dist/library/icons/interface-content-book-page.svg.js",
       "node_modules/@scalar/icons/dist/library/icons/interface-content-file.svg.js",
-      "_interface-content-folder.svg-BVDonBgt.js",
+      "_interface-content-folder.svg-BJkJ1Ivy.js",
       "node_modules/@scalar/icons/dist/library/icons/interface-copy-clipboard.svg.js",
       "node_modules/@scalar/icons/dist/library/icons/interface-edit-attachment.svg.js",
       "node_modules/@scalar/icons/dist/library/icons/interface-edit-binocular.svg.js",
@@ -293,53 +293,46 @@
       "node_modules/@scalar/icons/dist/library/icons/travel-map-earth-globe.svg.js"
     ]
   },
-  "_parse-description-BRYQQaN6.js": {
-    "file": "assets/parse-description-BRYQQaN6.js",
+  "_parse-description-C2523oVA.js": {
+    "file": "assets/parse-description-C2523oVA.js",
     "name": "parse-description",
     "imports": [
-      "_preload-helper-BYXays_i.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
+      "_view-xKSkbuNh.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
       "_dist-DbJqG5HT.js"
     ],
     "dynamicImports": [
       "node_modules/@scalar/openapi-to-markdown/dist/parse-html-description.js"
     ]
   },
-  "_parse-json-pointer-segments-DRO0d2Kg.js": {
-    "file": "assets/parse-json-pointer-segments-DRO0d2Kg.js",
+  "_parse-json-pointer-segments-vZxFASrg.js": {
+    "file": "assets/parse-json-pointer-segments-vZxFASrg.js",
     "name": "parse-json-pointer-segments",
     "imports": [
-      "_get-x-badges-DQrapfLe.js"
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
-  "_preload-helper-BYXays_i.js": {
-    "file": "assets/preload-helper-BYXays_i.js",
-    "name": "preload-helper",
-    "imports": [
-      "_rolldown-runtime-6O7EAMPj.js"
-    ]
-  },
-  "_reactivity.esm-bundler-D1aao6re.js": {
-    "file": "assets/reactivity.esm-bundler-D1aao6re.js",
+  "_reactivity.esm-bundler-SKdCKwDG.js": {
+    "file": "assets/reactivity.esm-bundler-SKdCKwDG.js",
     "name": "reactivity.esm-bundler",
     "imports": [
-      "_preload-helper-BYXays_i.js"
+      "_view-xKSkbuNh.js"
     ]
   },
-  "_resolve-traits-RXQgGNt8.js": {
-    "file": "assets/resolve-traits-RXQgGNt8.js",
+  "_resolve-traits-CuaLNoq5.js": {
+    "file": "assets/resolve-traits-CuaLNoq5.js",
     "name": "resolve-traits",
     "imports": [
-      "_get-x-badges-DQrapfLe.js"
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
-  "_resolver-BOFgIWGG.js": {
-    "file": "assets/resolver-BOFgIWGG.js",
+  "_resolver-CR99G46h.js": {
+    "file": "assets/resolver-CR99G46h.js",
     "name": "resolver",
     "imports": [
-      "_schema-BgWc8zAW.js",
-      "_get-x-badges-DQrapfLe.js",
+      "_schema-DOy1Udyr.js",
+      "_get-x-badges-5uoulZyC.js",
       "_browser-Bo5tSNwk.js"
     ]
   },
@@ -347,912 +340,919 @@
     "file": "assets/rolldown-runtime-6O7EAMPj.js",
     "name": "rolldown-runtime"
   },
-  "_runtime-core.esm-bundler-C1-M5xJR.js": {
-    "file": "assets/runtime-core.esm-bundler-C1-M5xJR.js",
+  "_runtime-core.esm-bundler-BWiOT-Vn.js": {
+    "file": "assets/runtime-core.esm-bundler-BWiOT-Vn.js",
     "name": "runtime-core.esm-bundler",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js"
+      "_reactivity.esm-bundler-SKdCKwDG.js"
     ]
   },
-  "_schema-BgWc8zAW.js": {
-    "file": "assets/schema-BgWc8zAW.js",
+  "_schema-DOy1Udyr.js": {
+    "file": "assets/schema-DOy1Udyr.js",
     "name": "schema",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_get-enum-entries-CbzZac04.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_get-enum-entries-B-lBGORX.js",
       "_dist-DbJqG5HT.js",
-      "_parse-json-pointer-segments-DRO0d2Kg.js",
+      "_parse-json-pointer-segments-vZxFASrg.js",
       "_browser-Bo5tSNwk.js"
     ]
   },
-  "_slugger-CDZTpXKD.js": {
-    "file": "assets/slugger-CDZTpXKD.js",
+  "_slugger-CWotMbDP.js": {
+    "file": "assets/slugger-CWotMbDP.js",
     "name": "slugger",
     "imports": [
-      "_get-x-badges-DQrapfLe.js"
+      "_get-x-badges-5uoulZyC.js"
     ]
   },
-  "_types-DvcmYx7V.js": {
-    "file": "assets/types-DvcmYx7V.js",
+  "_types-DS6eX2Xf.js": {
+    "file": "assets/types-DS6eX2Xf.js",
     "name": "types",
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_preload-helper-BYXays_i.js"
+      "_view-xKSkbuNh.js"
     ]
   },
-  "_use-async-api-schema-resources-lbw939NO.js": {
-    "file": "assets/use-async-api-schema-resources-lbw939NO.js",
+  "_use-async-api-schema-resources-D28ms0uL.js": {
+    "file": "assets/use-async-api-schema-resources-D28ms0uL.js",
     "name": "use-async-api-schema-resources",
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_resolver-BOFgIWGG.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_resolver-CR99G46h.js"
     ]
   },
-  "_use-register-link-D43TRkkH.js": {
-    "file": "assets/use-register-link-D43TRkkH.js",
+  "_use-register-link-CMHKwLNC.js": {
+    "file": "assets/use-register-link-CMHKwLNC.js",
     "name": "use-register-link",
     "imports": [
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
-      "_color-mode-D9dPTP8b.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js"
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
+      "_color-mode-DoiN1yvo.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js"
+    ]
+  },
+  "_view-xKSkbuNh.js": {
+    "file": "assets/view-xKSkbuNh.js",
+    "name": "view",
+    "imports": [
+      "_rolldown-runtime-6O7EAMPj.js"
     ]
   },
   "node_modules/@scalar/api-client/dist/v2/features/modal/index.js": {
-    "file": "assets/modal-BKJYUf3p.js",
+    "file": "assets/modal-D4JIg4-d.js",
     "name": "modal",
     "src": "node_modules/@scalar/api-client/dist/v2/features/modal/index.js",
     "isDynamicEntry": true,
     "imports": [
-      "_color-mode-D9dPTP8b.js",
-      "_schema-BgWc8zAW.js",
-      "_map-hidden-clients-config-YZ4_zFQC.js",
-      "_slugger-CDZTpXKD.js",
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_ScalarColorModeToggle2.vue-UY7YCGe3.js",
-      "_general-BkdYZ47M.js"
+      "_color-mode-DoiN1yvo.js",
+      "_schema-DOy1Udyr.js",
+      "_map-hidden-clients-config-Dgdi12Oy.js",
+      "_slugger-CWotMbDP.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_ScalarColorModeToggle2.vue-BGoF6Gfd.js",
+      "_general-C8c9X2u7.js"
     ]
   },
   "node_modules/@scalar/api-reference/dist/components/AgentScalar/AgentScalarDrawer3.vue.js": {
-    "file": "assets/AgentScalarDrawer3.vue-BOy4rlZn.js",
+    "file": "assets/AgentScalarDrawer3.vue-D3b5M0BJ.js",
     "name": "AgentScalarDrawer3.vue",
     "src": "node_modules/@scalar/api-reference/dist/components/AgentScalar/AgentScalarDrawer3.vue.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_schema-BgWc8zAW.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_color-mode-D9dPTP8b.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
-      "_local-storage-DRLuJS5v.js",
-      "_ScalarColorModeToggle2.vue-UY7YCGe3.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_auth-CR9TYqec.js",
-      "_resolve-traits-RXQgGNt8.js",
-      "_ScalarTextInput-BUoauOAV.js",
-      "_preload-helper-BYXays_i.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_schema-DOy1Udyr.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_color-mode-DoiN1yvo.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
+      "_local-storage-CxjYlqoQ.js",
+      "_ScalarColorModeToggle2.vue-BGoF6Gfd.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_auth-DrldeBn8.js",
+      "_resolve-traits-CuaLNoq5.js",
+      "_ScalarTextInput-DYB-X5hy.js",
+      "_view-xKSkbuNh.js"
     ],
     "dynamicImports": [
       "node_modules/@scalar/api-client/dist/v2/features/modal/index.js"
     ]
   },
   "node_modules/@scalar/api-reference/dist/components/Content/AsyncApi/SchemaLanguage2.vue.js": {
-    "file": "assets/SchemaLanguage2.vue-DhJu7ae4.js",
+    "file": "assets/SchemaLanguage2.vue-DZQ_kp-s.js",
     "name": "SchemaLanguage2.vue",
     "src": "node_modules/@scalar/api-reference/dist/components/Content/AsyncApi/SchemaLanguage2.vue.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js",
-      "_use-async-api-schema-resources-lbw939NO.js",
-      "_get-x-badges-DQrapfLe.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js",
+      "_use-async-api-schema-resources-D28ms0uL.js",
+      "_get-x-badges-5uoulZyC.js",
       "_browser-Bo5tSNwk.js",
-      "_resolver-BOFgIWGG.js",
-      "_get-enum-entries-CbzZac04.js"
+      "_resolver-CR99G46h.js",
+      "_get-enum-entries-B-lBGORX.js"
     ]
   },
   "node_modules/@scalar/api-reference/dist/features/developer-tools/DeveloperToolsPanel2.vue.js": {
-    "file": "assets/DeveloperToolsPanel2.vue--yXtP-e5.js",
+    "file": "assets/DeveloperToolsPanel2.vue-RfY-NCg8.js",
     "name": "DeveloperToolsPanel2.vue",
     "src": "node_modules/@scalar/api-reference/dist/features/developer-tools/DeveloperToolsPanel2.vue.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js",
-      "_ExploreScalarModal3.vue-3sATdUlU.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
-      "_ModifyConfigurationForm2.vue-DYgzJonx.js",
-      "_color-mode-D9dPTP8b.js",
-      "_ScalarTextInput-BUoauOAV.js",
-      "_use-register-link-D43TRkkH.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js",
+      "_ExploreScalarModal3.vue-m4406m1p.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
+      "_ModifyConfigurationForm2.vue-DFq3MYLx.js",
+      "_color-mode-DoiN1yvo.js",
+      "_ScalarTextInput-DYB-X5hy.js",
+      "_use-register-link-CMHKwLNC.js"
     ]
   },
   "node_modules/@scalar/asyncapi-to-markdown/dist/browser.js": {
-    "file": "assets/browser-ig2uldXx.js",
+    "file": "assets/browser-uZEnPZfQ.js",
     "name": "browser",
     "src": "node_modules/@scalar/asyncapi-to-markdown/dist/browser.js",
     "isDynamicEntry": true,
     "imports": [
-      "_get-x-badges-DQrapfLe.js",
+      "_get-x-badges-5uoulZyC.js",
       "_dist-DbJqG5HT.js",
-      "_parse-description-BRYQQaN6.js",
-      "_resolve-traits-RXQgGNt8.js",
-      "_parse-json-pointer-segments-DRO0d2Kg.js",
-      "_slugger-CDZTpXKD.js"
+      "_parse-description-C2523oVA.js",
+      "_resolve-traits-CuaLNoq5.js",
+      "_parse-json-pointer-segments-vZxFASrg.js",
+      "_slugger-CWotMbDP.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/basic-shape-diamond.svg.js": {
-    "file": "assets/basic-shape-diamond.svg-C1ar_xjl.js",
+    "file": "assets/basic-shape-diamond.svg-BaDqXCxK.js",
     "name": "basic-shape-diamond.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/basic-shape-diamond.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/basic-shape-hexagon.svg.js": {
-    "file": "assets/basic-shape-hexagon.svg-DFENnZPv.js",
+    "file": "assets/basic-shape-hexagon.svg-BL1BvN4t.js",
     "name": "basic-shape-hexagon.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/basic-shape-hexagon.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/basic-shape-primary-circle-ellipse-round.svg.js": {
-    "file": "assets/basic-shape-primary-circle-ellipse-round.svg-BuB7IA9C.js",
+    "file": "assets/basic-shape-primary-circle-ellipse-round.svg-TpZHI55D.js",
     "name": "basic-shape-primary-circle-ellipse-round.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/basic-shape-primary-circle-ellipse-round.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/basic-shape-primary-square-rectangle.svg.js": {
-    "file": "assets/basic-shape-primary-square-rectangle.svg-BMfxEpCu.js",
+    "file": "assets/basic-shape-primary-square-rectangle.svg-DMlhBULr.js",
     "name": "basic-shape-primary-square-rectangle.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/basic-shape-primary-square-rectangle.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/basic-shape-shield.svg.js": {
-    "file": "assets/basic-shape-shield.svg-CB3vMxoG.js",
+    "file": "assets/basic-shape-shield.svg-_ySn96bx.js",
     "name": "basic-shape-shield.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/basic-shape-shield.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-desktop-monitor.svg.js": {
-    "file": "assets/computer-device-desktop-monitor.svg-BVyl59Ag.js",
+    "file": "assets/computer-device-desktop-monitor.svg-MizmeNct.js",
     "name": "computer-device-desktop-monitor.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-desktop-monitor.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-desktop.svg.js": {
-    "file": "assets/computer-device-desktop.svg-xgWNTC7i.js",
+    "file": "assets/computer-device-desktop.svg-Cr1No7Q8.js",
     "name": "computer-device-desktop.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-desktop.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-laptop.svg.js": {
-    "file": "assets/computer-device-laptop.svg-Q_v9Gl1a.js",
+    "file": "assets/computer-device-laptop.svg-ByXDKtUV.js",
     "name": "computer-device-laptop.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-laptop.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-android-samsung-back.svg.js": {
-    "file": "assets/computer-device-mobile-phone-android-samsung-back.svg-Cx9tT9H9.js",
+    "file": "assets/computer-device-mobile-phone-android-samsung-back.svg-DSIxWzV6.js",
     "name": "computer-device-mobile-phone-android-samsung-back.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-android-samsung-back.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-android-samsung.svg.js": {
-    "file": "assets/computer-device-mobile-phone-android-samsung.svg-Cvi4O1pp.js",
+    "file": "assets/computer-device-mobile-phone-android-samsung.svg-6flzF75T.js",
     "name": "computer-device-mobile-phone-android-samsung.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-android-samsung.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-iphone-x-back.svg.js": {
-    "file": "assets/computer-device-mobile-phone-iphone-x-back.svg-CbOnqav7.js",
+    "file": "assets/computer-device-mobile-phone-iphone-x-back.svg-C0FDY-sj.js",
     "name": "computer-device-mobile-phone-iphone-x-back.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-iphone-x-back.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-iphone-x.svg.js": {
-    "file": "assets/computer-device-mobile-phone-iphone-x.svg-Ci8Hp3he.js",
+    "file": "assets/computer-device-mobile-phone-iphone-x.svg-BchrnySh.js",
     "name": "computer-device-mobile-phone-iphone-x.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-phone-iphone-x.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-tablet-touch.svg.js": {
-    "file": "assets/computer-device-mobile-tablet-touch.svg-DJ6bx8ms.js",
+    "file": "assets/computer-device-mobile-tablet-touch.svg-CzqiWnqZ.js",
     "name": "computer-device-mobile-tablet-touch.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-tablet-touch.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-tablet.svg.js": {
-    "file": "assets/computer-device-mobile-tablet.svg-BNKMeMsH.js",
+    "file": "assets/computer-device-mobile-tablet.svg-ChYGXhA5.js",
     "name": "computer-device-mobile-tablet.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-mobile-tablet.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-network-ethernet-cat6.svg.js": {
-    "file": "assets/computer-device-network-ethernet-cat6.svg-teRzJQx1.js",
+    "file": "assets/computer-device-network-ethernet-cat6.svg-DeT83otg.js",
     "name": "computer-device-network-ethernet-cat6.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-network-ethernet-cat6.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-network-lan-www.svg.js": {
-    "file": "assets/computer-device-network-lan-www.svg-TDp38swe.js",
+    "file": "assets/computer-device-network-lan-www.svg-beiZY1m8.js",
     "name": "computer-device-network-lan-www.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-network-lan-www.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-network-wifi-connection.svg.js": {
-    "file": "assets/computer-device-network-wifi-connection.svg-xrNIC_rF.js",
+    "file": "assets/computer-device-network-wifi-connection.svg-BMqZOjyi.js",
     "name": "computer-device-network-wifi-connection.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-network-wifi-connection.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/computer-device-network-wifi-router.svg.js": {
-    "file": "assets/computer-device-network-wifi-router.svg-BKtYTt1z.js",
+    "file": "assets/computer-device-network-wifi-router.svg-D6mrtgwo.js",
     "name": "computer-device-network-wifi-router.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/computer-device-network-wifi-router.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/ecology-science-erlenmeyer-flask.svg.js": {
-    "file": "assets/ecology-science-erlenmeyer-flask.svg-BIOFeok2.js",
+    "file": "assets/ecology-science-erlenmeyer-flask.svg-COyNcs6_.js",
     "name": "ecology-science-erlenmeyer-flask.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/ecology-science-erlenmeyer-flask.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/image-flash-lightning.svg.js": {
-    "file": "assets/image-flash-lightning.svg-C-yfis2h.js",
+    "file": "assets/image-flash-lightning.svg-CcZr-lQ5.js",
     "name": "image-flash-lightning.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/image-flash-lightning.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/image-picture-flower.svg.js": {
-    "file": "assets/image-picture-flower.svg-DEFQaTAH.js",
+    "file": "assets/image-picture-flower.svg--ItCJlEd.js",
     "name": "image-picture-flower.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/image-picture-flower.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-alert-exclamation-diamond.svg.js": {
-    "file": "assets/interface-alert-exclamation-diamond.svg-D7pDjScd.js",
+    "file": "assets/interface-alert-exclamation-diamond.svg-B94VPUtK.js",
     "name": "interface-alert-exclamation-diamond.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-alert-exclamation-diamond.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-alert-exclamation-triangle-warning.svg.js": {
-    "file": "assets/interface-alert-exclamation-triangle-warning.svg-BTTdXutk.js",
+    "file": "assets/interface-alert-exclamation-triangle-warning.svg-Dz8PJOTb.js",
     "name": "interface-alert-exclamation-triangle-warning.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-alert-exclamation-triangle-warning.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-alert-information-circle.svg.js": {
-    "file": "assets/interface-alert-information-circle.svg-DYbLqQlV.js",
+    "file": "assets/interface-alert-information-circle.svg-C_p9AA4h.js",
     "name": "interface-alert-information-circle.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-alert-information-circle.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-award-crown.svg.js": {
-    "file": "assets/interface-award-crown.svg-CaHhW-dk.js",
+    "file": "assets/interface-award-crown.svg-a2a-M5-J.js",
     "name": "interface-award-crown.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-award-crown.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-bookmark-tag.svg.js": {
-    "file": "assets/interface-bookmark-tag.svg-Bj0jBjuj.js",
+    "file": "assets/interface-bookmark-tag.svg-CrdCDarW.js",
     "name": "interface-bookmark-tag.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-bookmark-tag.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-bookmark.svg.js": {
-    "file": "assets/interface-bookmark.svg-Bj0jBjuj.js",
+    "file": "assets/interface-bookmark.svg-CrdCDarW.js",
     "name": "interface-bookmark.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-bookmark.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-calendar-date-one.svg.js": {
-    "file": "assets/interface-calendar-date-one.svg-Bddnz8kR.js",
+    "file": "assets/interface-calendar-date-one.svg-BAaroSLB.js",
     "name": "interface-calendar-date-one.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-calendar-date-one.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-content-book-open-pages.svg.js": {
-    "file": "assets/interface-content-book-open-pages.svg-Cn7XtJrM.js",
+    "file": "assets/interface-content-book-open-pages.svg-iDoSm3_b.js",
     "name": "interface-content-book-open-pages.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-content-book-open-pages.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-content-book-page.svg.js": {
-    "file": "assets/interface-content-book-page.svg-Dm6f1K50.js",
+    "file": "assets/interface-content-book-page.svg-B0m9WQYg.js",
     "name": "interface-content-book-page.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-content-book-page.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-content-file.svg.js": {
-    "file": "assets/interface-content-file.svg-BbAE32rz.js",
+    "file": "assets/interface-content-file.svg-DbrT9atr.js",
     "name": "interface-content-file.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-content-file.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-copy-clipboard.svg.js": {
-    "file": "assets/interface-copy-clipboard.svg-oFqMG7kS.js",
+    "file": "assets/interface-copy-clipboard.svg-D94zHj1s.js",
     "name": "interface-copy-clipboard.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-copy-clipboard.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-edit-attachment.svg.js": {
-    "file": "assets/interface-edit-attachment.svg-DExvF7rj.js",
+    "file": "assets/interface-edit-attachment.svg-BtDGHWYb.js",
     "name": "interface-edit-attachment.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-edit-attachment.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-edit-binocular.svg.js": {
-    "file": "assets/interface-edit-binocular.svg-BTtP7uN_.js",
+    "file": "assets/interface-edit-binocular.svg-5jYM33Mt.js",
     "name": "interface-edit-binocular.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-edit-binocular.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-edit-magic-wand.svg.js": {
-    "file": "assets/interface-edit-magic-wand.svg-BC_6GffJ.js",
+    "file": "assets/interface-edit-magic-wand.svg-C24bXJZq.js",
     "name": "interface-edit-magic-wand.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-edit-magic-wand.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-edit-tool-paint-roller.svg.js": {
-    "file": "assets/interface-edit-tool-paint-roller.svg-BpQutSaE.js",
+    "file": "assets/interface-edit-tool-paint-roller.svg-Ce2PIbqm.js",
     "name": "interface-edit-tool-paint-roller.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-edit-tool-paint-roller.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-edit-tool-pencil.svg.js": {
-    "file": "assets/interface-edit-tool-pencil.svg-LyrsXyUE.js",
+    "file": "assets/interface-edit-tool-pencil.svg-CYZd7No2.js",
     "name": "interface-edit-tool-pencil.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-edit-tool-pencil.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-favorite-award.svg.js": {
-    "file": "assets/interface-favorite-award.svg-C2gfx8Av.js",
+    "file": "assets/interface-favorite-award.svg-CRVavmFU.js",
     "name": "interface-favorite-award.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-favorite-award.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-favorite-flag.svg.js": {
-    "file": "assets/interface-favorite-flag.svg-a0jX7-35.js",
+    "file": "assets/interface-favorite-flag.svg-Dmi-6tgo.js",
     "name": "interface-favorite-flag.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-favorite-flag.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-favorite-heart.svg.js": {
-    "file": "assets/interface-favorite-heart.svg-Dn3k_bHg.js",
+    "file": "assets/interface-favorite-heart.svg-7L0CJCvX.js",
     "name": "interface-favorite-heart.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-favorite-heart.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-favorite-star.svg.js": {
-    "file": "assets/interface-favorite-star.svg-BnThRB4t.js",
+    "file": "assets/interface-favorite-star.svg-CfTRSA8j.js",
     "name": "interface-favorite-star.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-favorite-star.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-favorite-stars-sparkles.svg.js": {
-    "file": "assets/interface-favorite-stars-sparkles.svg-Ce1h9fvN.js",
+    "file": "assets/interface-favorite-stars-sparkles.svg-W_fSJXby.js",
     "name": "interface-favorite-stars-sparkles.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-favorite-stars-sparkles.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-hierarchy-flowchart.svg.js": {
-    "file": "assets/interface-hierarchy-flowchart.svg-RaTsDQYq.js",
+    "file": "assets/interface-hierarchy-flowchart.svg-Bj7cR5WI.js",
     "name": "interface-hierarchy-flowchart.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-hierarchy-flowchart.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-home-house.svg.js": {
-    "file": "assets/interface-home-house.svg-DPbHSHBS.js",
+    "file": "assets/interface-home-house.svg-DB5d_Opz.js",
     "name": "interface-home-house.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-home-house.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-hyperlink.svg.js": {
-    "file": "assets/interface-hyperlink.svg-ugcmLtJR.js",
+    "file": "assets/interface-hyperlink.svg-CfxPDouw.js",
     "name": "interface-hyperlink.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-hyperlink.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-lighting-brightness.svg.js": {
-    "file": "assets/interface-lighting-brightness.svg-oO1u8mDu.js",
+    "file": "assets/interface-lighting-brightness.svg-BMxxJ2iL.js",
     "name": "interface-lighting-brightness.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-lighting-brightness.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-lock-closed.svg.js": {
-    "file": "assets/interface-lock-closed.svg-B-k4LRAJ.js",
+    "file": "assets/interface-lock-closed.svg-B4LGlP1O.js",
     "name": "interface-lock-closed.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-lock-closed.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-lock-open-unlock.svg.js": {
-    "file": "assets/interface-lock-open-unlock.svg-Dzq5zwrD.js",
+    "file": "assets/interface-lock-open-unlock.svg-CYWciqYn.js",
     "name": "interface-lock-open-unlock.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-lock-open-unlock.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-login-key.svg.js": {
-    "file": "assets/interface-login-key.svg-CH4i1fu0.js",
+    "file": "assets/interface-login-key.svg-i-7PaIiv.js",
     "name": "interface-login-key.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-login-key.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-search.svg.js": {
-    "file": "assets/interface-search.svg-BibbVLvU.js",
+    "file": "assets/interface-search.svg-C_KcqkNm.js",
     "name": "interface-search.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-search.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-setting-cog.svg.js": {
-    "file": "assets/interface-setting-cog.svg-Bfr9Ycrj.js",
+    "file": "assets/interface-setting-cog.svg-DtzR0zPJ.js",
     "name": "interface-setting-cog.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-setting-cog.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-share-megaphone-bullhorn.svg.js": {
-    "file": "assets/interface-share-megaphone-bullhorn.svg-BEYHfbpi.js",
+    "file": "assets/interface-share-megaphone-bullhorn.svg-B_L7PZKs.js",
     "name": "interface-share-megaphone-bullhorn.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-share-megaphone-bullhorn.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-share-rocket.svg.js": {
-    "file": "assets/interface-share-rocket.svg-Dtq0NmnL.js",
+    "file": "assets/interface-share-rocket.svg-T0CwjBvu.js",
     "name": "interface-share-rocket.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-share-rocket.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-share-satellite.svg.js": {
-    "file": "assets/interface-share-satellite.svg-BzWgld9Z.js",
+    "file": "assets/interface-share-satellite.svg-JNbMz_72.js",
     "name": "interface-share-satellite.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-share-satellite.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-share-space-ship.svg.js": {
-    "file": "assets/interface-share-space-ship.svg-CrjizX3F.js",
+    "file": "assets/interface-share-space-ship.svg-CfQDkeHD.js",
     "name": "interface-share-space-ship.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-share-space-ship.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-share.svg.js": {
-    "file": "assets/interface-share.svg-CIm1XNe6.js",
+    "file": "assets/interface-share.svg-B1hBF-a1.js",
     "name": "interface-share.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-share.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-signal-square.svg.js": {
-    "file": "assets/interface-signal-square.svg-69-fsqom.js",
+    "file": "assets/interface-signal-square.svg-Brw2Z4Pq.js",
     "name": "interface-signal-square.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-signal-square.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-time-clock-circle.svg.js": {
-    "file": "assets/interface-time-clock-circle.svg-BSQpFVpz.js",
+    "file": "assets/interface-time-clock-circle.svg-0NJdGGOU.js",
     "name": "interface-time-clock-circle.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-time-clock-circle.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-time-hour-glass.svg.js": {
-    "file": "assets/interface-time-hour-glass.svg-CexjuLH7.js",
+    "file": "assets/interface-time-hour-glass.svg-DGCIRayC.js",
     "name": "interface-time-hour-glass.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-time-hour-glass.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-users-multiple.svg.js": {
-    "file": "assets/interface-users-multiple.svg-Duckflyf.js",
+    "file": "assets/interface-users-multiple.svg-lgeBxyB5.js",
     "name": "interface-users-multiple.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-users-multiple.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/interface-weather-moon.svg.js": {
-    "file": "assets/interface-weather-moon.svg-DkptlcUA.js",
+    "file": "assets/interface-weather-moon.svg-BvkpgUDh.js",
     "name": "interface-weather-moon.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/interface-weather-moon.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/mail-chat-bubble-square.svg.js": {
-    "file": "assets/mail-chat-bubble-square.svg-iOxlBATd.js",
+    "file": "assets/mail-chat-bubble-square.svg-Ds5PIJJb.js",
     "name": "mail-chat-bubble-square.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/mail-chat-bubble-square.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/mail-send-email-paper-airplane.svg.js": {
-    "file": "assets/mail-send-email-paper-airplane.svg-BsahOrqL.js",
+    "file": "assets/mail-send-email-paper-airplane.svg-CW8Xmk0D.js",
     "name": "mail-send-email-paper-airplane.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/mail-send-email-paper-airplane.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/mail-send-envelope.svg.js": {
-    "file": "assets/mail-send-envelope.svg-CLcDSOgW.js",
+    "file": "assets/mail-send-envelope.svg-9ChIKwBm.js",
     "name": "mail-send-envelope.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/mail-send-envelope.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/money-cashier-receipt.svg.js": {
-    "file": "assets/money-cashier-receipt.svg-YV5A7WIi.js",
+    "file": "assets/money-cashier-receipt.svg-D89bobG5.js",
     "name": "money-cashier-receipt.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/money-cashier-receipt.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/money-currency-dollar-pay.svg.js": {
-    "file": "assets/money-currency-dollar-pay.svg-BkyuX3Dt.js",
+    "file": "assets/money-currency-dollar-pay.svg-k6E-mvrc.js",
     "name": "money-currency-dollar-pay.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/money-currency-dollar-pay.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/money-graph-arrow-increase.svg.js": {
-    "file": "assets/money-graph-arrow-increase.svg-DU3yrzWn.js",
+    "file": "assets/money-graph-arrow-increase.svg-Du9pGYXz.js",
     "name": "money-graph-arrow-increase.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/money-graph-arrow-increase.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/money-graph-bar-chart-increase.svg.js": {
-    "file": "assets/money-graph-bar-chart-increase.svg-B2nHzszQ.js",
+    "file": "assets/money-graph-bar-chart-increase.svg-Bk7hycdI.js",
     "name": "money-graph-bar-chart-increase.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/money-graph-bar-chart-increase.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/nature-ecology-leaf.svg.js": {
-    "file": "assets/nature-ecology-leaf.svg-C3OKc61V.js",
+    "file": "assets/nature-ecology-leaf.svg-BZ7BXlGk.js",
     "name": "nature-ecology-leaf.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/nature-ecology-leaf.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/phone-telephone.svg.js": {
-    "file": "assets/phone-telephone.svg-DdCxgu7j.js",
+    "file": "assets/phone-telephone.svg-B5Fe20XF.js",
     "name": "phone-telephone.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/phone-telephone.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-bug.svg.js": {
-    "file": "assets/programming-bug.svg-TM13x8kk.js",
+    "file": "assets/programming-bug.svg-G_tP5nFM.js",
     "name": "programming-bug.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-bug.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-cloud.svg.js": {
-    "file": "assets/programming-cloud.svg-C3a5425z.js",
+    "file": "assets/programming-cloud.svg-D2JBd2rP.js",
     "name": "programming-cloud.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-cloud.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-computer-database-server.svg.js": {
-    "file": "assets/programming-computer-database-server.svg-CFsnvx0w.js",
+    "file": "assets/programming-computer-database-server.svg-C2bEHrM5.js",
     "name": "programming-computer-database-server.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-computer-database-server.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-computer-database.svg.js": {
-    "file": "assets/programming-computer-database.svg-DRUnhYCP.js",
+    "file": "assets/programming-computer-database.svg-DrBde0Bv.js",
     "name": "programming-computer-database.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-computer-database.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-module-four-layout.svg.js": {
-    "file": "assets/programming-module-four-layout.svg-CdXwcS6t.js",
+    "file": "assets/programming-module-four-layout.svg-CIGhFKuv.js",
     "name": "programming-module-four-layout.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-module-four-layout.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-module-three.svg.js": {
-    "file": "assets/programming-module-three.svg-D_gSRrNX.js",
+    "file": "assets/programming-module-three.svg-O3_RkLWc.js",
     "name": "programming-module-three.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-module-three.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-module.svg.js": {
-    "file": "assets/programming-module.svg-DP9t-bfh.js",
+    "file": "assets/programming-module.svg-DyyEvv-J.js",
     "name": "programming-module.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-module.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/programming-script-code.svg.js": {
-    "file": "assets/programming-script-code.svg-DUvFDKU6.js",
+    "file": "assets/programming-script-code.svg-kMKJjmRZ.js",
     "name": "programming-script-code.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/programming-script-code.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/shopping-cart.svg.js": {
-    "file": "assets/shopping-cart.svg-BUQJAMA8.js",
+    "file": "assets/shopping-cart.svg-DDlthppT.js",
     "name": "shopping-cart.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/shopping-cart.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/shopping-gift-present.svg.js": {
-    "file": "assets/shopping-gift-present.svg-B5Nc5UaT.js",
+    "file": "assets/shopping-gift-present.svg-DiENaI2k.js",
     "name": "shopping-gift-present.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/shopping-gift-present.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/shopping-shipping-box-parcel-package.svg.js": {
-    "file": "assets/shopping-shipping-box-parcel-package.svg-DQFM4-TP.js",
+    "file": "assets/shopping-shipping-box-parcel-package.svg-Dy4Y0OE3.js",
     "name": "shopping-shipping-box-parcel-package.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/shopping-shipping-box-parcel-package.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/tag-new-circle.svg.js": {
-    "file": "assets/tag-new-circle.svg-I4yIJXcC.js",
+    "file": "assets/tag-new-circle.svg-CuU_ExZT.js",
     "name": "tag-new-circle.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/tag-new-circle.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/icons/dist/library/icons/travel-map-earth-globe.svg.js": {
-    "file": "assets/travel-map-earth-globe.svg-vE5B-6Mh.js",
+    "file": "assets/travel-map-earth-globe.svg-Dj-pTPVd.js",
     "name": "travel-map-earth-globe.svg",
     "src": "node_modules/@scalar/icons/dist/library/icons/travel-map-earth-globe.svg.js",
     "isDynamicEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js"
+      "_runtime-core.esm-bundler-BWiOT-Vn.js"
     ]
   },
   "node_modules/@scalar/openapi-to-markdown/dist/browser.js": {
-    "file": "assets/browser-Dr0MG4IK.js",
+    "file": "assets/browser-C_gX4BrV.js",
     "name": "browser",
     "src": "node_modules/@scalar/openapi-to-markdown/dist/browser.js",
     "isDynamicEntry": true,
     "imports": [
-      "_get-x-badges-DQrapfLe.js",
+      "_get-x-badges-5uoulZyC.js",
       "_dist-DbJqG5HT.js",
-      "_slugger-CDZTpXKD.js",
-      "_parse-description-BRYQQaN6.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_auth-CR9TYqec.js",
-      "_general-BkdYZ47M.js",
-      "_get-resolved-security-scheme-D_2q7UJB.js",
+      "_slugger-CWotMbDP.js",
+      "_parse-description-C2523oVA.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_auth-DrldeBn8.js",
+      "_general-C8c9X2u7.js",
+      "_get-resolved-security-scheme-DVomqHdx.js",
       "_get-sdk-installation-entries-BEKsUEZa.js"
     ]
   },
@@ -1266,24 +1266,24 @@
     ]
   },
   "tools/frontend/interactive.ts": {
-    "file": "assets/interactive-5nQc2Fro.js",
+    "file": "assets/interactive-B3nWLGUO.js",
     "name": "interactive",
     "src": "tools/frontend/interactive.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_types-DvcmYx7V.js"
+      "_types-DS6eX2Xf.js"
     ]
   },
   "tools/frontend/react.ts": {
-    "file": "assets/react-CD2S0LdR.js",
+    "file": "assets/react-Bqt6oB6Y.js",
     "name": "react",
     "src": "tools/frontend/react.ts",
     "isEntry": true,
     "imports": [
       "_rolldown-runtime-6O7EAMPj.js",
-      "_types-DvcmYx7V.js",
-      "_preload-helper-BYXays_i.js"
+      "_types-DS6eX2Xf.js",
+      "_view-xKSkbuNh.js"
     ],
     "dynamicImports": [
       "tools/frontend/interactive.ts"
@@ -1293,38 +1293,38 @@
     ]
   },
   "tools/frontend/scalar.ts": {
-    "file": "assets/scalar-Dr54H0Cx.js",
+    "file": "assets/scalar-DAzJbFFW.js",
     "name": "scalar",
     "src": "tools/frontend/scalar.ts",
     "isEntry": true,
     "imports": [
-      "_runtime-core.esm-bundler-C1-M5xJR.js",
-      "_reactivity.esm-bundler-D1aao6re.js",
-      "_schema-BgWc8zAW.js",
-      "_map-hidden-clients-config-YZ4_zFQC.js",
-      "_local-storage-DRLuJS5v.js",
-      "_ScalarColorModeToggle2.vue-UY7YCGe3.js",
-      "_slugger-CDZTpXKD.js",
-      "_get-x-badges-DQrapfLe.js",
-      "_color-mode-D9dPTP8b.js",
-      "_ModifyConfigurationForm2.vue-DYgzJonx.js",
-      "_use-async-api-schema-resources-lbw939NO.js",
-      "_resolve-traits-RXQgGNt8.js",
-      "__plugin-vue_export-helper-PMylgQY8.js",
+      "_runtime-core.esm-bundler-BWiOT-Vn.js",
+      "_reactivity.esm-bundler-SKdCKwDG.js",
+      "_schema-DOy1Udyr.js",
+      "_map-hidden-clients-config-Dgdi12Oy.js",
+      "_local-storage-CxjYlqoQ.js",
+      "_ScalarColorModeToggle2.vue-BGoF6Gfd.js",
+      "_slugger-CWotMbDP.js",
+      "_get-x-badges-5uoulZyC.js",
+      "_color-mode-DoiN1yvo.js",
+      "_ModifyConfigurationForm2.vue-DFq3MYLx.js",
+      "_use-async-api-schema-resources-D28ms0uL.js",
+      "_resolve-traits-CuaLNoq5.js",
+      "__plugin-vue_export-helper-kBOFtB2_.js",
       "_get-sdk-installation-entries-BEKsUEZa.js",
-      "_use-register-link-D43TRkkH.js",
-      "_get-enum-entries-CbzZac04.js",
-      "_general-BkdYZ47M.js",
+      "_use-register-link-CMHKwLNC.js",
+      "_get-enum-entries-B-lBGORX.js",
+      "_general-C8c9X2u7.js",
       "_dist-DbJqG5HT.js",
-      "_preload-helper-BYXays_i.js",
-      "_ScalarTextInput-BUoauOAV.js",
-      "_auth-CR9TYqec.js"
+      "_view-xKSkbuNh.js",
+      "_ScalarTextInput-DYB-X5hy.js",
+      "_auth-DrldeBn8.js"
     ],
     "dynamicImports": [
       "node_modules/@scalar/api-reference/dist/components/Content/AsyncApi/SchemaLanguage2.vue.js",
       "node_modules/@scalar/asyncapi-to-markdown/dist/browser.js",
       "_browser-Bo5tSNwk.js",
-      "_ExploreScalarModal3.vue-3sATdUlU.js",
+      "_ExploreScalarModal3.vue-m4406m1p.js",
       "node_modules/@scalar/api-reference/dist/components/AgentScalar/AgentScalarDrawer3.vue.js",
       "node_modules/@scalar/api-client/dist/v2/features/modal/index.js",
       "node_modules/@scalar/api-reference/dist/features/developer-tools/DeveloperToolsPanel2.vue.js"
