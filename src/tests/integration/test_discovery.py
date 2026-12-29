@@ -1,99 +1,122 @@
+"""Integration tests for end-to-end discovery across WebSockets, SSE, ChannelsPlugin, DTOs, and decorators."""
+
+import json
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from litestar import Litestar, Router, WebSocket, get, post, websocket, websocket_listener
+from litestar.channels import ChannelsPlugin
+from litestar.channels.backends.memory import MemoryChannelsBackend
+from litestar.dto import DataclassDTO, DTOConfig
+from litestar.handlers.websocket_handlers.stream import websocket_stream
+from litestar.params import FromPath
+from litestar.response import ServerSentEvent
+from litestar.testing import TestClient
 
-from litestar_asyncapi import AsyncAPIConfig
+from litestar_asyncapi import (
+    AsyncAPIConfig,
+    AsyncAPIPlugin,
+    ChannelDefinition,
+    MessageDefinition,
+    OperationDefinition,
+    asyncapi_message,
+    asyncapi_operation,
+)
 from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.spec import OperationAction
 
-if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
 
-    from litestar import WebSocket
+def test_full_document_schema_generation() -> None:
+    @websocket_listener("/listen")
+    async def listener(socket: object, data: str) -> str:
+        raise RuntimeError
+
+    schema = AsyncAPIGenerator(
+        app=Litestar(route_handlers=[listener]), config=AsyncAPIConfig(title="My API", version="0.1.0")
+    ).build_schema()
+    assert schema["asyncapi"] == "3.1.0"
+    assert schema["info"]["title"] == "My API"
+    assert schema.get("channels")
+    assert schema.get("operations")
+
+
+def test_plugin_generates_operations_from_decorator_only_plain_websocket() -> None:
+    @dataclass
+    class InPayload:
+        value: int
+
+    @asyncapi_operation(action="receive", operation_id="recv")
+    @asyncapi_message(action="receive", payload=InPayload, name="Inbound")
+    @websocket("/ws")
+    async def handler(socket: WebSocket) -> None:
+        return None
+
+    plugin = AsyncAPIPlugin()
+    app = Litestar(route_handlers=[handler], plugins=[plugin])
+    schema = plugin.get_asyncapi_schema(app)
+
+    assert schema["asyncapi"] == "3.1.0"
+    assert "/ws" in schema["channels"]
+    assert {op["action"] for op in schema["operations"].values()} == {OperationAction.RECEIVE.value}
 
 
 def test_websocket_extraction_across_handler_variants() -> None:
-    from litestar import Litestar, websocket, websocket_listener
-    from litestar.handlers.websocket_handlers.stream import websocket_stream
-
     @dataclass
     class Payload:
         value: int
 
     @websocket("/plain")
-    async def plain(socket: "WebSocket") -> None:
+    async def plain(socket: WebSocket) -> None:
         return None
 
     @websocket_listener("/listen/{room:int}", signature_namespace={"Payload": Payload})
-    async def listener(socket: "WebSocket", data: Payload) -> Payload:
+    async def listener(socket: WebSocket, data: Payload) -> Payload:
         raise RuntimeError
 
     @websocket_stream("/stream", signature_namespace={"Payload": Payload})
-    async def stream() -> "AsyncGenerator[Payload, None]":
+    async def stream() -> AsyncGenerator[Payload, None]:
         if TYPE_CHECKING:  # pragma: no cover
             yield Payload(value=1)
 
     app = Litestar(route_handlers=[plain, listener, stream])
-
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
         channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
     by_address = {c.address: c for c in channels}
     assert set(by_address) == {"/plain", "/listen/{room}", "/stream"}
-
-    # Raw websockets now generate placeholder operations for both directions
     assert {op.action for op in by_address["/plain"].operations} == {OperationAction.RECEIVE, OperationAction.SEND}
     assert {op.action for op in by_address["/listen/{room}"].operations} == {
         OperationAction.RECEIVE,
         OperationAction.SEND,
     }
     assert [op.action for op in by_address["/stream"].operations] == [OperationAction.SEND]
-
     assert by_address["/listen/{room}"].parameters is not None
     assert "room" in by_address["/listen/{room}"].parameters
 
 
-def test_websocket_routes_discovered_from_nested_router() -> None:
-    from litestar import Litestar, Router, websocket
-
+def test_websocket_routes_discovered_from_nested_routers() -> None:
     @websocket("/nested")
-    async def nested(socket: "WebSocket") -> None:
+    async def nested(socket: WebSocket) -> None:
         return None
-
-    router = Router(path="/api", route_handlers=[nested])
-    app = Litestar(route_handlers=[router])
-
-    with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
-    assert {c.address for c in channels} == {"/api/nested"}
-
-
-def test_websocket_routes_discovered_from_deeply_nested_router() -> None:
-    from litestar import Litestar, Router, websocket
 
     @websocket("/deep")
-    async def deep(socket: "WebSocket") -> None:
+    async def deep(socket: WebSocket) -> None:
         return None
 
-    inner = Router(path="/inner", route_handlers=[deep])
-    outer = Router(path="/outer", route_handlers=[inner])
-    app = Litestar(route_handlers=[outer])
-
+    shallow = Router(path="/api", route_handlers=[nested])
+    outer = Router(path="/outer", route_handlers=[Router(path="/inner", route_handlers=[deep])])
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        channels = extract_websocket_channels(app, config=AsyncAPIConfig(include_raw_websocket_routes=True))
-    assert {c.address for c in channels} == {"/outer/inner/deep"}
+        channels = extract_websocket_channels(
+            Litestar(route_handlers=[shallow, outer]), config=AsyncAPIConfig(include_raw_websocket_routes=True)
+        )
+    assert {c.address for c in channels} == {"/api/nested", "/outer/inner/deep"}
 
 
 @pytest.mark.parametrize("mode", ["text", "binary"])
 @pytest.mark.parametrize("kind", ["text", "bytes", "json"])
 def test_listener_contract_matches_actual_frames(mode: str, kind: str) -> None:
-    import json
-
-    from litestar import Litestar, Router, websocket_listener
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     payload_type = {"text": str, "bytes": bytes, "json": tuple[int, str]}[kind]
 
     @websocket_listener("/echo", receive_mode=mode, send_mode=mode)
@@ -111,26 +134,21 @@ def test_listener_contract_matches_actual_frames(mode: str, kind: str) -> None:
             socket.send_bytes(expected.encode())
             received = socket.receive_bytes().decode()
     assert json.loads(received) == [7, "seven"] if kind == "json" else received == expected
-    for message in document["channels"]["/nested/echo"]["messages"].values():
-        assert message["x-websocket-mode"] == mode
-        assert (
-            message["contentType"]
-            == {"text": "text/plain", "bytes": "application/octet-stream", "json": "application/json"}[kind]
-        )
-        if kind == "json":
-            assert message["payload"]["minItems"] == message["payload"]["maxItems"] == 2
+    expected_content_type = {"text": "text/plain", "bytes": "application/octet-stream", "json": "application/json"}[
+        kind
+    ]
+    assert all(
+        message["x-websocket-mode"] == mode
+        and message["contentType"] == expected_content_type
+        and (kind != "json" or message["payload"]["minItems"] == message["payload"]["maxItems"] == 2)
+        for message in document["channels"]["/nested/echo"]["messages"].values()
+    )
 
 
 @pytest.mark.parametrize("mode", ["text", "binary"])
 def test_stream_contract_matches_native_serialization(mode: str) -> None:
-    from litestar import Litestar
-    from litestar.handlers.websocket_handlers.stream import websocket_stream
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_stream("/values", mode=mode)
-    async def values() -> "AsyncGenerator[dict[str, int], None]":
+    async def values() -> AsyncGenerator[dict[str, int], None]:
         yield {"value": 1}
 
     app = Litestar([values])
@@ -143,11 +161,6 @@ def test_stream_contract_matches_native_serialization(mode: str) -> None:
 
 
 def test_explicit_frame_extension_and_layered_visibility_win() -> None:
-    from litestar import Litestar, Router, websocket_listener
-
-    from litestar_asyncapi import asyncapi_message
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @asyncapi_message(action="receive", extensions={"x-websocket-mode": "custom"})
     @websocket_listener("/visible", opt={"include_in_schema": True}, receive_mode="binary")
     async def visible(data: str) -> None:
@@ -165,12 +178,6 @@ def test_explicit_frame_extension_and_layered_visibility_win() -> None:
 
 
 def test_native_return_dto_schema_matches_transferred_payload() -> None:
-    from litestar import Litestar, websocket_listener
-    from litestar.dto import DataclassDTO, DTOConfig
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @dataclass
     class Model:
         value: int
@@ -200,14 +207,8 @@ def test_native_return_dto_schema_matches_transferred_payload() -> None:
 
 
 def test_mixed_stream_does_not_claim_json_for_raw_text() -> None:
-    from litestar import Litestar
-    from litestar.handlers.websocket_handlers.stream import websocket_stream
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_stream("/mixed")
-    async def mixed() -> "AsyncGenerator[str | int, None]":
+    async def mixed() -> AsyncGenerator[str | int, None]:
         yield "unquoted text"
         yield 12
 
@@ -229,10 +230,6 @@ def test_mixed_stream_does_not_claim_json_for_raw_text() -> None:
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_listener_operations_are_named_after_their_callbacks(reverse: bool) -> None:
-    from litestar import Litestar, websocket_listener
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_listener("/chat")
     async def chat(data: str) -> None:
         return None
@@ -248,10 +245,6 @@ def test_listener_operations_are_named_after_their_callbacks(reverse: bool) -> N
 
 
 def test_factory_listener_name_has_no_local_qualifier() -> None:
-    from litestar import Litestar, websocket_listener
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     def make_handler() -> object:
         @websocket_listener("/chat")
         async def chat(data: str) -> str:
@@ -265,24 +258,16 @@ def test_factory_listener_name_has_no_local_qualifier() -> None:
 
 
 def test_every_discovery_source_yields_one_channel_per_key() -> None:
-    from litestar import Litestar, Router, websocket, websocket_listener
-    from litestar.channels.backends.memory import MemoryChannelsBackend
-    from litestar.channels.plugin import ChannelsPlugin
-    from litestar.handlers.websocket_handlers.stream import websocket_stream
-
-    from litestar_asyncapi import ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_listener("/chat/{room:int}")
     async def chat(data: str) -> str:
         return data
 
     @websocket_stream("/ticks")
-    async def ticks() -> "AsyncGenerator[int, None]":
+    async def ticks() -> AsyncGenerator[int, None]:
         yield 1
 
     @websocket("/raw")
-    async def raw(socket: "WebSocket") -> None:
+    async def raw(socket: WebSocket) -> None:
         return None
 
     @websocket_listener("/replaced")
@@ -309,33 +294,21 @@ def test_every_discovery_source_yields_one_channel_per_key() -> None:
 
 
 def test_handler_include_in_schema_false_excludes_raw_socket() -> None:
-    from litestar import Litestar, websocket
-
-    from litestar_asyncapi import asyncapi_message
-
     @asyncapi_message(action="receive", payload=str)
     @websocket("/included")
-    async def included_handler(socket: "WebSocket") -> None:
+    async def included_handler(socket: WebSocket) -> None:
         return None
 
     @asyncapi_message(action="receive", payload=str)
     @websocket("/excluded", include_in_schema=False)
-    async def excluded_handler(socket: "WebSocket") -> None:
+    async def excluded_handler(socket: WebSocket) -> None:
         return None
 
-    app = Litestar(route_handlers=[included_handler, excluded_handler])
-    channels = extract_websocket_channels(app)
+    channels = extract_websocket_channels(Litestar(route_handlers=[included_handler, excluded_handler]))
     assert {channel.address for channel in channels} == {"/included"}
 
 
 def test_discovered_channels_carry_transport_markers() -> None:
-    from litestar import Litestar, websocket_listener
-    from litestar.channels.backends.memory import MemoryChannelsBackend
-    from litestar.channels.plugin import ChannelsPlugin
-
-    from litestar_asyncapi import ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @websocket_listener("/live/metrics")
     async def metrics(data: str) -> str:
         return data
@@ -367,13 +340,6 @@ def test_discovered_channels_carry_transport_markers() -> None:
 
 
 def test_server_sent_event_routes_become_send_channels() -> None:
-    from litestar import Litestar, Router, get, websocket_listener
-    from litestar.params import FromPath
-    from litestar.response import ServerSentEvent
-
-    from litestar_asyncapi import asyncapi_message
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @dataclass
     class Tick:
         symbol: str
@@ -428,11 +394,6 @@ def test_server_sent_event_routes_become_send_channels() -> None:
 
 
 def test_server_sent_event_routes_honor_schema_visibility_and_flag() -> None:
-    from litestar import Litestar, Router, get, post
-    from litestar.response import ServerSentEvent
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     @get("/multi")
     async def multi_get() -> ServerSentEvent:
         return ServerSentEvent(iter(["get"]))

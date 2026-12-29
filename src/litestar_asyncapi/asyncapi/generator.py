@@ -5,14 +5,14 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeVar, cast
 from urllib.parse import quote, unquote
 
 import msgspec
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import NativeDTOPayload, resolve_annotation
+from litestar_asyncapi._compat import DTOPayload, resolve_annotation
 from litestar_asyncapi.asyncapi.datastructures import (
     SOURCE_EXTENSION,
     SOURCE_MARKERS,
@@ -443,6 +443,8 @@ def _prepare_operations(
     """Order operations by their assembled contracts, including encoded literal examples."""
     prepared = []
     for operation in sorted(channel.operations, key=_definition_key):
+        schema_mode: Literal["decode", "encode"] = "encode" if operation.action == "send" else "decode"
+        route_handler = getattr(operation, "route_handler", None)
         messages = [
             (
                 definition,
@@ -453,6 +455,8 @@ def _prepare_operations(
                     config=config,
                     provenance=getattr(operation, "provenance", channel.provenance),
                     message_traits=message_traits,
+                    schema_mode=schema_mode,
+                    route_handler=route_handler,
                 ),
             )
             for definition in sorted(operation.messages or [], key=_definition_key)
@@ -476,25 +480,32 @@ def _build_message(
     config: "AsyncAPIConfig",
     provenance: str,
     message_traits: dict[str, Any],
+    schema_mode: Literal["decode", "encode"] = "decode",
+    route_handler: Any = None,
 ) -> Message:
 
     def schema(value: object | None) -> Any:
         if value is None or isinstance(value, (Schema, Reference, dict, bool, MultiFormatSchema)):
             return value
-        return schema_generator.generate(value, provenance=provenance)
+        return schema_generator.generate(value, provenance=provenance, mode=schema_mode, route_handler=route_handler)
 
     payload = schema(definition.payload)
     examples = definition.examples
     if (
         examples is None
         and definition.payload is not None
-        and not isinstance(definition.payload, (Schema, Reference, dict, bool, MultiFormatSchema, NativeDTOPayload))
+        and not isinstance(definition.payload, (Schema, Reference, dict, bool, MultiFormatSchema, DTOPayload))
     ):
-        examples = schema_generator.declared_examples(definition.payload)
+        examples = schema_generator.declared_examples(definition.payload, mode=schema_mode, route_handler=route_handler)
         if examples is None:
-            example = generate_example(resolve_annotation(definition.payload, app), config=config, app=app)
+            example = generate_example(
+                resolve_annotation(definition.payload, app, route_handler=route_handler),
+                config=config,
+                app=app,
+                route_handler=route_handler,
+            )
             examples = [example] if example is not UNSET else None
-    if examples is None and isinstance(definition.payload, NativeDTOPayload) and config.create_examples:
+    if examples is None and isinstance(definition.payload, DTOPayload) and config.create_examples:
         warnings.warn(
             f"Omitting automatic AsyncAPI example for native DTO at {provenance}; provide an explicit transferred example",
             stacklevel=2,
@@ -506,7 +517,9 @@ def _build_message(
         title=definition.title,
         summary=definition.summary,
         description=definition.description,
-        examples=normalize_examples(cast("list[Any]", examples), app=app) if examples is not None else None,
+        examples=normalize_examples(cast("list[Any]", examples), app=app, route_handler=route_handler)
+        if examples is not None
+        else None,
         content_type=definition.content_type or _infer_content_type(payload),
         correlation_id=definition.correlation_id,
         traits=_resolve_names(
@@ -559,7 +572,7 @@ def _definition_key(value: Any) -> str:
                 "extra": stable(item.extra),
                 "kwarg": stable(item.kwarg_definition),
             }
-        elif isinstance(item, NativeDTOPayload):
+        elif isinstance(item, DTOPayload):
             result = [stable(item.field), stable(item.dto), stable(item.dto.config)]
         elif isinstance(item, type):
             result = f"{item.__module__}.{item.__qualname__}"
@@ -598,7 +611,7 @@ def _definition_key(value: Any) -> str:
             result = {
                 field.name: stable(getattr(item, field.name))
                 for field in fields(item)
-                if field.name not in {"provenance", "route_identity"}
+                if field.name not in {"provenance", "route_handler", "route_identity"}
             }
         elif isinstance(item, dict):
             result = {str(key): stable(value) for key, value in sorted(item.items(), key=lambda pair: str(pair[0]))}

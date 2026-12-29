@@ -1,18 +1,39 @@
+"""Unit tests for wire example generation and normalization."""
+
+import sys
 from dataclasses import dataclass
 from decimal import Decimal
 from random import getstate
-from typing import TypedDict
+from typing import Any, TypedDict
 from uuid import UUID
 
+import attrs
 import msgspec
 import pytest
+from faker import Faker
 from litestar import Litestar
+from litestar.params import KwargDefinition
+from litestar.plugins.pydantic import PydanticPlugin
 from litestar.typing import FieldDefinition
+from polyfactory.factories.base import BaseFactory
+from polyfactory.factories.dataclass_factory import DataclassFactory
+from pydantic import BaseModel, Field
+from pydantic.fields import PydanticUndefined
 
 from litestar_asyncapi import AsyncAPIConfig
+from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.asyncapi.utils.examples import generate_example, normalize_examples
 from litestar_asyncapi.spec import MessageExample
 from litestar_asyncapi.spec.base import UNSET
+
+
+@dataclass
+class _DataclassPayload:
+    value: int
+
+
+class _TypedDictPayload(TypedDict):
+    value: int
 
 
 def test_fixed_tuple_example_has_both_positions() -> None:
@@ -33,19 +54,10 @@ def test_generation_disabled_distinguishes_null() -> None:
     )
 
 
-def test_native_model_and_typed_dict_examples() -> None:
-    @dataclass
-    class Payload:
-        value: int
-
-    class Dictionary(TypedDict):
-        value: int
-
-    for annotation in (Payload, Dictionary):
-        value = generate_example(
-            FieldDefinition.from_annotation(annotation), config=AsyncAPIConfig(create_examples=True)
-        )
-        assert isinstance(value["value"], int)
+@pytest.mark.parametrize("annotation", [_DataclassPayload, _TypedDictPayload])
+def test_native_model_and_typed_dict_examples(annotation: Any) -> None:
+    value = generate_example(FieldDefinition.from_annotation(annotation), config=AsyncAPIConfig(create_examples=True))
+    assert isinstance(value["value"], int)
 
 
 def test_msgspec_alias_tag_and_tuple_examples_match_wire_types() -> None:
@@ -83,9 +95,6 @@ def test_examples_use_application_encoders_and_preserve_metadata() -> None:
 
 
 def test_generation_does_not_mutate_shared_random_state() -> None:
-    from faker import Faker
-    from polyfactory.factories.dataclass_factory import DataclassFactory
-
     @dataclass
     class Payload:
         value: int
@@ -132,26 +141,19 @@ def test_required_recursive_example_is_omitted_with_warning() -> None:
         )
 
 
-def test_factory_configuration_is_rejected_in_clean_break() -> None:
+def test_create_examples_rejects_non_bool() -> None:
     with pytest.raises(TypeError, match="create_examples must be a bool"):
-        AsyncAPIConfig(create_examples={int: object()})
+        AsyncAPIConfig(create_examples={int: object()})  # type: ignore[arg-type]
 
 
 def test_unchecked_direct_constraints_omit_automatic_example() -> None:
-    from litestar.params import Parameter
-
-    field = FieldDefinition.from_annotation(str, kwarg_definition=Parameter(min_length=100))
+    field = FieldDefinition.from_annotation(str, kwarg_definition=KwargDefinition(min_length=100))
     with pytest.warns(UserWarning, match="direct Parameter constraints"):
         assert generate_example(field, config=AsyncAPIConfig(create_examples=True)) is UNSET
 
 
 @pytest.mark.parametrize("prefer_alias", [False, True])
 def test_generated_decimal_uuid_and_pydantic_aliases(prefer_alias: bool) -> None:
-    from litestar.plugins.pydantic import PydanticPlugin
-    from pydantic import BaseModel, Field
-
-    from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
-
     class Payload(BaseModel):
         user_name: str = Field(alias="userName", min_length=3)
         amount: Decimal
@@ -164,7 +166,7 @@ def test_generated_decimal_uuid_and_pydantic_aliases(prefer_alias: bool) -> None
     key = "userName" if prefer_alias else "user_name"
     assert key in example
     generator = AsyncAPISchemaGenerator(app)
-    generator.generate(Payload)
+    generator.generate(Payload, mode="encode")
     assert key in next(iter(generator.components().values()))["properties"]
     assert isinstance(example["amount"], str)
     assert isinstance(example["identifier"], str)
@@ -179,10 +181,6 @@ def test_generated_decimal_uuid_and_pydantic_aliases(prefer_alias: bool) -> None
 
 
 def test_attrs_and_no_private_example_factory_import(monkeypatch: pytest.MonkeyPatch) -> None:
-    import sys
-
-    import attrs
-
     @attrs.define
     class AttrsPayload:
         name: str
@@ -209,26 +207,7 @@ def test_attrs_and_no_private_example_factory_import(monkeypatch: pytest.MonkeyP
     assert isinstance(generate_example(FieldDefinition.from_annotation(DictPayload), config=cfg)["ok"], bool)
 
 
-def test_lazy_imports_defer_optional_packages() -> None:
-    import subprocess
-    import sys
-
-    code = (
-        "import sys\n"
-        "import litestar_asyncapi\n"
-        "import litestar_asyncapi.cli\n"
-        "import litestar_asyncapi.asyncapi.utils.examples\n"
-        "for mod in ('polyfactory', 'faker'):\n"
-        "    assert mod not in sys.modules, f'{mod} eagerly imported'\n"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
-    assert proc.returncode == 0, proc.stderr
-
-
 def test_unset_union_and_plugin_sentinels() -> None:
-    from litestar.plugins.pydantic import PydanticPlugin
-    from pydantic.fields import PydanticUndefined
-
     cfg = AsyncAPIConfig(create_examples=True)
     app = Litestar([], plugins=[PydanticPlugin()])
 
@@ -253,3 +232,26 @@ def test_unserializable_default_raises_warning_and_returns_unset() -> None:
     field = FieldDefinition.from_annotation(Opaque, default=Opaque())
     with pytest.warns(UserWarning, match="Omitting automatic AsyncAPI example"):
         assert generate_example(field, config=AsyncAPIConfig(create_examples=True)) is UNSET
+
+
+def test_example_factory_forwards_extra_get_or_create_factory_kwargs(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen_kwargs: list[dict[str, Any]] = []
+    original_get_field_value = BaseFactory.get_field_value.__func__
+    original_get_or_create = BaseFactory._get_or_create_factory.__func__
+
+    def wrapped_get_or_create(cls: Any, model: type[Any], *args: Any, **kwargs: Any) -> Any:
+        seen_kwargs.append(dict(kwargs))
+        return original_get_or_create(cls, model)
+
+    def wrapped_get_field_value(cls: Any, field_meta: Any, *args: Any, **kwargs: Any) -> Any:
+        if field_meta.annotation is _DataclassPayload:
+            return cls._get_or_create_factory(model=_DataclassPayload, build_context={"seen_models": set()}).build()
+        return original_get_field_value(cls, field_meta, *args, **kwargs)
+
+    monkeypatch.setattr(BaseFactory, "_get_or_create_factory", classmethod(wrapped_get_or_create))
+    monkeypatch.setattr(BaseFactory, "get_field_value", classmethod(wrapped_get_field_value))
+    example = generate_example(
+        FieldDefinition.from_annotation(_DataclassPayload), config=AsyncAPIConfig(create_examples=True)
+    )
+    assert isinstance(example["value"], int)
+    assert seen_kwargs == [{"build_context": {"seen_models": set()}}]

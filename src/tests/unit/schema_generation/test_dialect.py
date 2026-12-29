@@ -38,9 +38,7 @@ def test_only_schema_positions_are_converted() -> None:
     }
     converted = to_asyncapi_schema(source)
     assert isinstance(converted, dict)
-    for key in ("const", "default", "x-literal"):
-        assert converted[key] == literal
-        assert converted[key] is not literal
+    assert all(converted[key] == literal and converted[key] is not literal for key in ("const", "default", "x-literal"))
     assert converted["examples"] == [literal]
     assert converted["properties"]["example"] == {"items": [False]}
     assert source["properties"]["example"] == {"prefixItems": [False]}
@@ -121,17 +119,20 @@ def test_unsupported_semantics_report_schema_path(keyword: str) -> None:
         to_asyncapi_schema({"properties": {"a/b": {keyword: False}}})
 
 
-def test_invalid_schema_shapes_fail_instead_of_weakening() -> None:
-    for schema in [
+@pytest.mark.parametrize(
+    "schema",
+    [
         {"prefixItems": "invalid"},
         {"items": None},
         {"$defs": {}, "definitions": {}},
         {"prefixItems": [True], "items": True, "additionalItems": False},
         {"$ref": "#anchor"},
         {"$schema": "https://example.com/custom"},
-    ]:
-        with pytest.raises(ImproperlyConfiguredException):
-            to_asyncapi_schema(schema)
+    ],
+)
+def test_invalid_schema_shapes_fail_instead_of_weakening(schema: dict[str, object]) -> None:
+    with pytest.raises(ImproperlyConfiguredException):
+        to_asyncapi_schema(schema)
 
 
 def test_prefix_items_with_item_array_reports_schema_path() -> None:
@@ -184,3 +185,13 @@ def test_non_string_schema_dialect_raises_configured_error_with_pointer(bad_sche
         to_asyncapi_schema({"$schema": bad_schema})
     with pytest.raises(ImproperlyConfiguredException, match=r"#/properties/x/\$schema: \$schema must be a string"):
         to_asyncapi_schema({"properties": {"x": {"$schema": bad_schema}}})
+
+
+def test_required_lists_are_canonically_sorted() -> None:
+    converted = to_asyncapi_schema({
+        "type": "object",
+        "properties": {"z": {"type": "string"}, "a": {"type": "integer"}, "m": {"type": "boolean"}},
+        "required": ["z", "a", "m"],
+    })
+    assert isinstance(converted, dict)
+    assert converted["required"] == ["a", "m", "z"]

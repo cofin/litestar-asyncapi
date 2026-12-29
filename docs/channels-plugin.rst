@@ -67,9 +67,10 @@ configured names at startup.
 Markers
 -------
 
-Every ``ChannelsPlugin`` channel carries ``x-litestar-source: channels`` and an
-empty ``bindings`` object. The empty bindings tell it apart from a native
-WebSocket handler, even when both live under the same path prefix.
+Every ``ChannelsPlugin`` channel carries ``x-litestar-source: channels`` and
+omits ``bindings``. Leaving ``bindings`` unset distinguishes it from a native
+WebSocket handler (which carries a ``ws`` binding), even when both live under
+the same path prefix.
 
 Clients subscribe to the generated routes directly. For a broker that the
 application reaches without ``ChannelsPlugin``, declare

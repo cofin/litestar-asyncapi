@@ -3,13 +3,15 @@ from dataclasses import fields, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
-from litestar.constants import RESERVED_KWARGS
 from litestar.openapi.spec import Example
-from litestar.params import DependencyKwarg, KwargDefinition
+from litestar.params import KwargDefinition
 from litestar.types import Empty
 
 from litestar_asyncapi._compat import (
     generated_channels_mode,
+    handler_path_parameters,
+    kwarg_default,
+    should_include_handler,
     websocket_content_type,
     websocket_handler_name,
     websocket_payload,
@@ -36,8 +38,6 @@ if TYPE_CHECKING:
 
 __all__ = ("extract_websocket_channels",)
 
-_RESERVED_HANDLER_KWARGS = frozenset((*RESERVED_KWARGS, "receive", "send", "connection_lifespan_dependencies"))
-
 
 def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | None" = None) -> list[DiscoveredChannel]:
     """Extract websocket routes from a Litestar application.
@@ -63,7 +63,7 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
         if not isinstance(route, WebSocketRoute):
             continue
 
-        if generated_channels_mode(route.route_handler, app) is not None or not _should_include_handler(
+        if generated_channels_mode(route.route_handler, app) is not None or not should_include_handler(
             route.route_handler
         ):
             continue
@@ -74,6 +74,7 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
             continue
         for operation in operations:
             operation.provenance = f"route {route.path_format} handler {websocket_handler_name(route.route_handler)}"
+            operation.route_handler = route.route_handler
         channels.append(
             DiscoveredChannel(
                 route_identity=route,
@@ -90,23 +91,6 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
     return channels
 
 
-def _should_include_handler(handler: "BaseRouteHandler") -> bool:
-    """Honor ownership-layer and handler ``include_in_schema`` flags, defaulting to inclusion.
-
-    Returns:
-        ``False`` only when the effective ``include_in_schema`` flag is explicitly ``False``.
-    """
-    included = True
-    for layer in handler.ownership_layers:
-        layer_flag = getattr(layer, "include_in_schema", None)
-        if isinstance(layer_flag, bool):
-            included = layer_flag
-    opt_flag = handler.opt.get("include_in_schema")
-    if isinstance(opt_flag, bool):
-        return opt_flag
-    return included
-
-
 def _stringify_parameter_value(value: Any) -> str:
     return str(value.value if isinstance(value, Enum) else value)
 
@@ -117,32 +101,27 @@ def _path_parameters_to_parameters(
     """Convert path parameters into AsyncAPI Parameter objects.
 
     AsyncAPI 3.0 parameters are simplified and always treated as strings.
-    When ``handler`` is supplied, explicit ``Parameter(...)`` descriptions, defaults,
+    When ``handler`` is supplied, explicit path parameter descriptions, defaults,
     examples, and ``Enum``/``Literal`` value sets are extracted while ignoring DI and reserved kwargs.
     """
     parameters: dict[str, Parameter | Reference] = {}
-    sig_params = handler.parsed_fn_signature.parameters if handler is not None else {}
-    dependencies = set(handler.resolve_dependencies()) if handler is not None else set()
+    param_fields = handler_path_parameters(handler, path_parameters) if handler is not None else {}
     for name, param in path_parameters.items():
         type_name = param.type.__name__ if hasattr(param.type, "__name__") else str(param.type)
         fallback_description = f"Path parameter: {name} (type: {type_name})"
-        field_def = sig_params.get(name)
-        if (
-            field_def is None
-            or name in _RESERVED_HANDLER_KWARGS
-            or name in dependencies
-            or isinstance(field_def.kwarg_definition, DependencyKwarg)
-        ):
+        field_def = param_fields.get(name)
+        if field_def is None:
             parameters[name] = Parameter(description=fallback_description)
             continue
 
         kwarg = field_def.kwarg_definition if isinstance(field_def.kwarg_definition, KwargDefinition) else None
         description = kwarg.description if kwarg is not None and kwarg.description else fallback_description
 
-        raw_default = kwarg.default if kwarg is not None and kwarg.default is not Empty else field_def.default
+        raw_kwarg_default = kwarg_default(kwarg) if kwarg is not None else Empty
+        raw_default = raw_kwarg_default if raw_kwarg_default is not Empty else field_def.default
         default = (
             _stringify_parameter_value(raw_default)
-            if ((kwarg is not None and kwarg.default is not Empty) or field_def.has_default)
+            if (raw_kwarg_default is not Empty or field_def.has_default)
             and raw_default is not Empty
             and raw_default is not None
             else None
@@ -187,6 +166,7 @@ def _infer_operations_from_handler(
             DiscoveredOperation(
                 action=action,
                 provenance=websocket_handler_name(route_handler),
+                route_handler=route_handler,
                 operation_id=f"{websocket_handler_name(route_handler)}_{action.value}",
                 messages=[
                     MessageDefinition(
@@ -237,7 +217,7 @@ def _apply_decorator_overrides(
     for action, override in raw_metadata.operations.items():
         operation = by_action.get(action)
         if operation is None:
-            operation = DiscoveredOperation(action=action, provenance=str(route_handler))
+            operation = DiscoveredOperation(action=action, provenance=str(route_handler), route_handler=route_handler)
             operations.append(operation)
         for item in fields(OperationDefinition):
             value = getattr(override, item.name)
@@ -273,6 +253,7 @@ def _infer_raw_websocket_operations(route_handler: Any) -> list[DiscoveredOperat
     return [
         DiscoveredOperation(
             provenance=str(route_handler),
+            route_handler=route_handler,
             action=OperationAction.RECEIVE,
             operation_id=f"{handler_name}_receive",
             summary="Receive message",
@@ -286,6 +267,7 @@ def _infer_raw_websocket_operations(route_handler: Any) -> list[DiscoveredOperat
         ),
         DiscoveredOperation(
             provenance=str(route_handler),
+            route_handler=route_handler,
             action=OperationAction.SEND,
             operation_id=f"{handler_name}_send",
             summary="Send message",

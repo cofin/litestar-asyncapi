@@ -42,7 +42,8 @@ class AsyncAPIUIRenderPlugin(AsyncAPIRenderPlugin):
         config: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
-        if renderer not in {"asyncapi", "scalar"}:
+        renderer_value: object = renderer
+        if renderer_value not in {"asyncapi", "scalar"}:
             message = f"Unsupported renderer {renderer!r}. Expected 'asyncapi' or 'scalar'."
             raise ValueError(message)
         if renderer == "scalar" and interactive:

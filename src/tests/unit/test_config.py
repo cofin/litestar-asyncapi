@@ -1,7 +1,10 @@
 import pytest
+from litestar import Litestar
 
-from litestar_asyncapi import AsyncAPIConfig
-from litestar_asyncapi.spec import Server
+from litestar_asyncapi import AsyncAPIConfig, DocsConfig
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, JsonRenderPlugin
+from litestar_asyncapi.spec import Reference, Server
 
 
 def test_config_defaults() -> None:
@@ -33,11 +36,6 @@ def test_config_to_servers_accepts_server_objects_and_dicts() -> None:
 
 
 def test_nested_docs_options_and_document_version() -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi import DocsConfig
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     config = AsyncAPIConfig(spec_version="3.0.0", docs=DocsConfig(path="/events", enabled=False))
     assert config.docs.path == "/events"
     assert config.docs.renderer == "asyncapi"
@@ -54,31 +52,25 @@ def test_unsupported_spec_version_is_rejected(spec_version: str) -> None:
 
 @pytest.mark.parametrize("path", ["/", "", "//"])
 def test_docs_path_at_the_application_root_is_rejected(path: str) -> None:
-    from litestar_asyncapi import DocsConfig
-
     with pytest.raises(ValueError, match="must not be the application root"):
         DocsConfig(path=path)
 
 
 def test_docs_path_is_accepted_below_the_root() -> None:
-    from litestar_asyncapi import DocsConfig
-
     assert DocsConfig(path="docs/").path == "docs/"
 
 
-def test_docs_config_rejects_invalid_renderer_reserved_assets_and_bad_refs() -> None:
-    from litestar_asyncapi import DocsConfig
-    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin, JsonRenderPlugin
-    from litestar_asyncapi.spec import Reference
+@pytest.mark.parametrize("reserved", ["/assets", "/assets/foo"])
+def test_docs_config_rejects_reserved_asset_paths(reserved: str) -> None:
+    with pytest.raises(ValueError, match="reserved for static documentation assets"):
+        DocsConfig(render_plugins=[JsonRenderPlugin(path=reserved)])
 
+
+def test_docs_config_rejects_invalid_renderer_reserved_name_and_bad_refs() -> None:
     with pytest.raises(ValueError, match=r"Unsupported renderer 'redoc'\. Expected 'asyncapi' or 'scalar'\."):
         DocsConfig(renderer="redoc")  # type: ignore[arg-type]
 
-    for reserved in ("/assets", "/assets/foo"):
-        with pytest.raises(ValueError, match="reserved for static documentation assets"):
-            DocsConfig(render_plugins=[JsonRenderPlugin(path=reserved)])
-
-    class assets(AsyncAPIRenderPlugin):  # noqa: N801
+    class assets(AsyncAPIRenderPlugin):
         def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
             return b""
 

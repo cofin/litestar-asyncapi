@@ -1,0 +1,1 @@
+import{n as e,r as t}from"./dist-DbJqG5HT.js";var n=n=>{let r=e(n,{removeTags:[`img`,`picture`]});return t(r)};export{n as parseHtmlDescription};

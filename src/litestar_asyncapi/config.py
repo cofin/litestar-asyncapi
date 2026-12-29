@@ -1,9 +1,10 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from litestar.utils.path import normalize_path
 
+from litestar_asyncapi._compat import PluginConfig  # pyright: ignore[reportAttributeAccessIssue]
 from litestar_asyncapi.asyncapi.datastructures import ChannelDefinition
 from litestar_asyncapi.spec import (
     Components,
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
 
-__all__ = ("AsyncAPIConfig", "DocsConfig")
+__all__ = ("AsyncAPIConfig", "AsyncAPIRouteConfig", "DocsConfig")
 
 
 def _default_render_plugins(
@@ -62,6 +63,26 @@ def _coerce_spec_mapping(entries: Mapping[str, Any], model_cls: type[Any]) -> di
         else:
             resolved[name] = model_cls(**value)
     return resolved
+
+
+@dataclass(slots=True, frozen=True)
+class AsyncAPIRouteConfig(PluginConfig):
+    """Route- and layer-scoped AsyncAPI configuration for Litestar 3 ``plugin_configs``."""
+
+    plugin_class: ClassVar[type[Any]]
+    include_in_schema: bool | None = None
+    """Whether matching routes appear in the generated AsyncAPI document; ``None`` inherits outer layers."""
+
+    def merge(self, outer: Any) -> "AsyncAPIRouteConfig":
+        """Merge an outer layer configuration with this layer, preferring explicit inner values."""
+        if self.include_in_schema is not None or not isinstance(outer, AsyncAPIRouteConfig):
+            return self
+        return outer
+
+    def alters_schema(self, mode: Any) -> bool:
+        """Report that route visibility configuration never alters component payload schemas."""
+        del mode
+        return False
 
 
 @dataclass(slots=True)
@@ -239,7 +260,8 @@ class AsyncAPIConfig:
 
     def __post_init__(self) -> None:
         _validate_create_examples(self.create_examples)
-        if self.spec_version not in {"3.0.0", "3.1.0"}:
+        spec_version: object = self.spec_version
+        if spec_version not in {"3.0.0", "3.1.0"}:
             message = f"Unsupported spec_version {self.spec_version!r}. Expected '3.0.0' or '3.1.0'."
             raise ValueError(message)
         if self.inherit_openapi_servers and not self.inherit_openapi:

@@ -1,11 +1,27 @@
-import pytest
+"""Integration tests for AsyncAPIPlugin caching, ownership, slots, and hot paths."""
 
-from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin
+import copy
+import json
+
+import pytest
+from litestar import Litestar, websocket_listener
+from litestar.channels import ChannelsPlugin
+from litestar.channels.backends.memory import MemoryChannelsBackend
+from litestar.exceptions import ImproperlyConfiguredException
+from litestar.plugins import CLIPlugin, InitPlugin, ReceiveRoutePlugin
+from litestar.routes.websocket import WebSocketRoute
+from litestar.testing import TestClient
+
+from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
+from litestar_asyncapi._compat import IS_LITESTAR_V2
+from litestar_asyncapi.asyncapi.extractors.channels import _configured_topics
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+from litestar_asyncapi.plugins import JsonRenderPlugin
+from litestar_asyncapi.plugins import core as core_module
+from litestar_asyncapi.spec import AsyncAPI, Components, Schema, Server
 
 
 def test_plugin_caches_document_and_schema() -> None:
-    from litestar import Litestar, websocket_listener
-
     @websocket_listener("/listen")
     async def listener(socket: object, data: str) -> str:
         raise RuntimeError
@@ -29,8 +45,6 @@ def test_plugin_caches_document_and_schema() -> None:
 
 
 def test_public_schema_mutation_cannot_poison_cache() -> None:
-    from litestar import Litestar
-
     plugin = AsyncAPIPlugin()
     app = Litestar([], plugins=[plugin])
     schema = plugin.get_asyncapi_schema(app)
@@ -40,9 +54,6 @@ def test_public_schema_mutation_cannot_poison_cache() -> None:
 
 @pytest.mark.parametrize("use_cache", [False, True])
 def test_plugin_rejects_second_application(use_cache: bool) -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
     plugin = AsyncAPIPlugin(AsyncAPIConfig(use_cache=use_cache))
     first, second = Litestar([]), Litestar([])
     plugin.get_asyncapi(first)
@@ -52,13 +63,6 @@ def test_plugin_rejects_second_application(use_cache: bool) -> None:
 
 @pytest.mark.parametrize("use_cache", [False, True])
 def test_all_document_accessors_are_defensive_and_clear_preserves_binding(use_cache: bool) -> None:
-    import json
-
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi.spec import Server
-
     plugin = AsyncAPIPlugin(
         AsyncAPIConfig(use_cache=use_cache, servers={"main": Server(host="original", protocol="ws")})
     )
@@ -80,15 +84,13 @@ def test_all_document_accessors_are_defensive_and_clear_preserves_binding(use_ca
 
 
 @pytest.mark.parametrize("use_cache", [False, True])
-def test_generation_is_lazy_and_cache_invalidation_is_explicit(monkeypatch, use_cache: bool) -> None:
-    from litestar import Litestar
-
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
+def test_generation_is_lazy_and_cache_invalidation_is_explicit(
+    monkeypatch: pytest.MonkeyPatch, use_cache: bool
+) -> None:
     original = AsyncAPIGenerator.build_asyncapi
-    calls = []
+    calls: list[Litestar] = []
 
-    def build(generator):
+    def build(generator: AsyncAPIGenerator) -> AsyncAPI:
         calls.append(generator.app)
         return original(generator)
 
@@ -107,11 +109,6 @@ def test_generation_is_lazy_and_cache_invalidation_is_explicit(monkeypatch, use_
 
 
 def test_request_host_and_nested_document_mutations_do_not_change_cached_json() -> None:
-    from litestar import Litestar
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi.spec import Components, Schema
-
     config = AsyncAPIConfig(components=Components(schemas={"Example": Schema(default={"nested": [None]})}))
     plugin = AsyncAPIPlugin(config)
     app = Litestar([], plugins=[plugin])
@@ -125,8 +122,12 @@ def test_request_host_and_nested_document_mutations_do_not_change_cached_json() 
 
 
 def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
-    from litestar import Litestar, websocket_listener
-    from litestar.plugins import CLIPlugin, InitPlugin, ReceiveRoutePlugin
+    """Verify plugin inheritance, slots, and cache invalidation on dynamic ``app.register``.
+
+    Upstream Litestar 3.0.0b0 resets ``app.routes`` when ``Litestar.register()`` runs
+    after startup, so asserting exact equality with ``app.routes`` verifies cache
+    invalidation across both versions while Litestar 2 also preserves ``/initial``.
+    """
 
     @websocket_listener("/initial")
     async def initial(data: str) -> str:
@@ -138,7 +139,9 @@ def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
 
     plugin = AsyncAPIPlugin()
     assert isinstance(plugin, (InitPlugin, CLIPlugin, ReceiveRoutePlugin))
-    assert not hasattr(plugin, "__dict__")
+    assert "__slots__" in AsyncAPIPlugin.__dict__
+    if all("__slots__" in base.__dict__ for base in AsyncAPIPlugin.__mro__ if base is not object):
+        assert not hasattr(plugin, "__dict__")
 
     app = Litestar([initial], plugins=[plugin])
     assert app.plugins.get(AsyncAPIPlugin) is plugin
@@ -148,17 +151,15 @@ def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
 
     app.register(dynamic)
     updated_schema = plugin.get_asyncapi_schema(app)
-    assert set(updated_schema["channels"]) == {"/initial", "/dynamic"}
+    registered_ws_paths = {route.path_format for route in app.routes if isinstance(route, WebSocketRoute)}
+    assert "/dynamic" in updated_schema["channels"]
+    assert set(updated_schema["channels"]) == registered_ws_paths
+    if IS_LITESTAR_V2:
+        assert set(updated_schema["channels"]) == {"/initial", "/dynamic"}
     assert plugin._app is app
 
 
 def test_configured_topics_lookup_handles_subclasses_and_pluginless_apps() -> None:
-    from litestar import Litestar
-    from litestar.channels import ChannelsPlugin
-    from litestar.channels.backends.memory import MemoryChannelsBackend
-
-    from litestar_asyncapi.asyncapi.extractors.channels import _configured_topics
-
     class CustomAsyncAPIPlugin(AsyncAPIPlugin):
         __slots__ = ()
 
@@ -177,17 +178,6 @@ def test_configured_topics_lookup_handles_subclasses_and_pluginless_apps() -> No
 
 
 def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.MonkeyPatch) -> None:
-    import copy
-
-    from litestar import Litestar
-    from litestar.testing import TestClient
-
-    from litestar_asyncapi import DocsConfig
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-    from litestar_asyncapi.plugins import JsonRenderPlugin
-    from litestar_asyncapi.plugins import core as core_module
-    from litestar_asyncapi.spec import AsyncAPI
-
     to_schema_calls = 0
     original_to_schema = AsyncAPI.to_schema
 
@@ -232,7 +222,7 @@ def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.M
     assert deepcopy_calls == 0
 
     class CustomJsonRenderer(JsonRenderPlugin):
-        def render(self, request, openapi_schema) -> bytes:
+        def render(self, request: object, openapi_schema: dict[str, object]) -> bytes:
             del request
             return f"custom:{openapi_schema['info']['title']}".encode()
 

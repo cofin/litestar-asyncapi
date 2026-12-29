@@ -1,0 +1,1 @@
+var e=e=>Array.isArray(e)?e.flatMap(e=>{let t=typeof e?.lang==`string`&&e.lang.trim();if(!t)return[];let n=typeof e.description==`string`&&e.description.trim()?e.description:``,r=typeof e.source==`string`?e.source.trim():``,i=typeof e.label==`string`&&e.label.trim()||t;return n||r?[{lang:t,label:i,description:n,source:r}]:[]}):[];export{e as t};

@@ -40,12 +40,13 @@ Development workflow
 2. Implement changes following Python 3.11+ PEP 585/604 typing conventions and
    Google-style docstrings with no inline comments.
 
-3. Run quality gates:
+3. Run quality checks:
 
    .. code-block:: console
 
       $ make lint
       $ make test
+      $ make coverage
       $ make docs
       $ make docs-linkcheck
 
@@ -58,18 +59,20 @@ Development workflow
 5. Commit your changes using Conventional Commits formatting and open a pull
    request against ``main``.
 
-Quality gates
--------------
+Quality checks
+--------------
 
 Every pull request must pass the CI suite before merge:
 
 - **quality job**: Single consolidated CI job running ``prek`` hooks (``ruff``,
   ``codespell``, ``ensure-dunder-all``, AST/TOML/YAML checks), ``mypy --strict``,
-  ``pyright``, ``slotscheck``, ``validate-pep723``, ``scan-docstrings``, and
+  ``pyright``, ``slotscheck``, ``import-boundaries``,
+  ``validate-pep723``, ``scan-docstrings``, and
   ``zizmor --strict-collection .github/workflows``.
-- **pytest**: Passing tests across Python 3.11–3.15 against both minimum
-  (``litestar==2.25.0``) and latest Litestar releases, including every runnable
-  docs example.
+- **pytest**: Passing tests against minimum (``litestar==2.25.0``) and latest
+  2.x boundaries across Python 3.11–3.14 (required), plus advisory runs on
+  Python 3.15 and Litestar 3 (``LITESTAR_BOUNDARY=v3`` on Python 3.14),
+  including every runnable docs example.
 - **docs**: Strict Sphinx + Shibuya build (``sphinx-build -W --keep-going``)
   with CLI table and example-fragment generation plus ``sphinx-build -b linkcheck``.
 
@@ -99,8 +102,9 @@ distribution verification targets:
    $ npm ci
    $ make js-typecheck js-test validate-asyncapi browser-test
    $ make build
-   $ make installed-test PYTHON_VERSION=3.12
-   $ make browser-test-installed
+   $ make installed-test PYTHON_VERSION=3.14
+   $ make installed-test PYTHON_VERSION=3.14 LITESTAR_BOUNDARY=v3
+   $ make browser-test-installed PYTHON_VERSION=3.14
 
 The release workflow publishes the same wheel and source distribution verified by
 the installed Python and Playwright browser checks.

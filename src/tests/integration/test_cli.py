@@ -1,18 +1,36 @@
+"""Integration tests for the headless AsyncAPI export CLI command."""
+
+import importlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+import click
+import msgspec.json
 import pytest
+import yaml
+from click.testing import CliRunner, Result
+from litestar.cli.main import litestar_group
+from litestar.exceptions import MissingDependencyException
 from litestar.testing import TestClient
 
+from litestar_asyncapi import AsyncAPIPlugin
+from litestar_asyncapi.asyncapi import serialization
 from tests.fixtures.apps.cli import http_app
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "apps" / "cli.py"
+APP_DIR = str(FIXTURE.parents[3])
 
 
-def invoke(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def invoke_cli(*args: str) -> Result:
+    return CliRunner().invoke(
+        litestar_group, ["--app", "tests.fixtures.apps.cli:app", "--app-dir", APP_DIR, "asyncapi", "export", *args]
+    )
+
+
+def test_headless_export_matches_http() -> None:
+    result = subprocess.run(
         [
             sys.executable,
             "-m",
@@ -20,23 +38,14 @@ def invoke(*args: str) -> subprocess.CompletedProcess[str]:
             "--app",
             "tests.fixtures.apps.cli:app",
             "--app-dir",
-            str(FIXTURE.parents[3]),
+            APP_DIR,
             "asyncapi",
             "export",
-            *args,
         ],
         capture_output=True,
         text=True,
         check=False,
     )
-
-
-def test_headless_export_matches_http() -> None:
-    import msgspec.json
-
-    from litestar_asyncapi import AsyncAPIPlugin
-
-    result = invoke()
     assert result.returncode == 0, result.stderr
     with TestClient(http_app) as client:
         assert json.loads(result.stdout) == client.get("/asyncapi/asyncapi.json").json()
@@ -47,53 +56,47 @@ def test_headless_export_matches_http() -> None:
     assert result.stdout == expected_formatted
     document = json.loads(result.stdout)
     assert document["servers"]["local"] == {"host": "localhost:8000", "protocol": "ws"}
-    messages = document["channels"]["/events"]["messages"]
-    assert messages["events_receive"]["examples"] == [{"payload": ["amount:2.50", 1]}]
-    assert invoke().stdout == result.stdout
+    assert document["channels"]["/events"]["messages"]["events_receive"]["examples"] == [
+        {"payload": ["amount:2.50", 1]}
+    ]
+    assert invoke_cli().stdout == result.stdout
 
 
 def test_output_protection_and_yaml(tmp_path: Path) -> None:
-    import yaml
-
     output = tmp_path / "schema.yaml"
-    result = invoke("--format", "yaml", "--output", str(output))
-    assert result.returncode == 0, result.stderr
+    result = invoke_cli("--format", "yaml", "--output", str(output))
+    assert result.exit_code == 0, result.output
     assert result.stdout == ""
-    expected = json.loads(invoke().stdout)
-    assert yaml.safe_load(output.read_text()) == expected
+    expected = json.loads(invoke_cli().stdout)
+    assert yaml.safe_load(output.read_text(encoding="utf-8")) == expected
     original = output.read_bytes()
-    assert invoke("--format", "yaml").stdout.encode() == original
-    output.write_text("keep me")
-    refused = invoke("--output", str(output))
-    assert refused.returncode != 0
-    assert refused.stdout == ""
-    assert "--overwrite" in refused.stderr
-    assert output.read_text() == "keep me"
-    assert invoke("--output", str(output), "--overwrite").returncode == 0
-    assert json.loads(output.read_text()) == expected
+    assert invoke_cli("--format", "yaml").stdout.encode("utf-8") == original
+
+    output.write_text("keep me", encoding="utf-8")
+    refused = invoke_cli("--output", str(output))
+    assert refused.exit_code != 0
+    assert "--overwrite" in refused.output
+    assert output.read_text(encoding="utf-8") == "keep me"
+
+    overwritten = invoke_cli("--output", str(output), "--overwrite")
+    assert overwritten.exit_code == 0, overwritten.output
+    assert json.loads(output.read_text(encoding="utf-8")) == expected
 
 
 def test_write_failure_and_invalid_format(tmp_path: Path) -> None:
-    failed = invoke("--output", str(tmp_path / "missing" / "schema.json"))
-    assert failed.returncode != 0
-    assert failed.stdout == ""
-    assert "AsyncAPI export failed" in failed.stderr
-    invalid = invoke("--format", "xml")
-    assert invalid.returncode != 0
-    assert invalid.stdout == ""
-    assert "Invalid value" in invalid.stderr
+    failed = invoke_cli("--output", str(tmp_path / "missing" / "schema.json"))
+    assert failed.exit_code != 0
+    assert "AsyncAPI export failed" in failed.output
+
+    invalid = invoke_cli("--format", "xml")
+    assert invalid.exit_code != 0
+    assert "Invalid value" in invalid.output
 
 
 @pytest.mark.parametrize("name", ["bindings", "openapi", "realtime"])
 @pytest.mark.parametrize("version", ["3.0.0", "3.1.0"])
 def test_committed_generated_fixtures_match_export(name: str, version: str) -> None:
-    from importlib import import_module
-
-    import msgspec.json
-
-    from litestar_asyncapi import AsyncAPIPlugin
-
-    module = import_module(f"tests.fixtures.apps.{name}")
+    module = importlib.import_module(f"tests.fixtures.apps.{name}")
     app = module.app_3_0 if version == "3.0.0" else module.app_3_1
     plugin = app.plugins.get(AsyncAPIPlugin)
     committed = FIXTURE.parents[1] / "asyncapi" / f"{name}-{version}.json"
@@ -103,14 +106,6 @@ def test_committed_generated_fixtures_match_export(name: str, version: str) -> N
 
 
 def test_lazy_pyyaml_raises_missing_dependency_when_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    import importlib
-
-    import click
-    from litestar.exceptions import MissingDependencyException
-
-    from litestar_asyncapi import AsyncAPIPlugin
-    from litestar_asyncapi.asyncapi import serialization
-
     monkeypatch.setitem(sys.modules, "yaml", None)
     cli_module = importlib.reload(importlib.import_module("litestar_asyncapi.cli"))
 

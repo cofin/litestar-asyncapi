@@ -1,4 +1,6 @@
-from litestar import websocket, websocket_listener
+from litestar import Litestar, websocket, websocket_listener
+from litestar.handlers import WebsocketListener
+from litestar.routes.websocket import WebSocketRoute
 
 from litestar_asyncapi.asyncapi.utils.docstrings import get_handler_docstring
 
@@ -23,9 +25,6 @@ def test_get_handler_docstring_returns_none_when_missing() -> None:
 
 
 def test_get_handler_docstring_falls_back_to_listener_class_without_leaking_base_docs() -> None:
-    from litestar import Litestar
-    from litestar.handlers import WebsocketListener
-
     class PlainListener(WebsocketListener):
         path = "/plain"
 
@@ -48,8 +47,6 @@ def test_get_handler_docstring_falls_back_to_listener_class_without_leaking_base
         async def on_receive(self, data: str) -> None:
             """Method-level listener docstring."""
             return
-
-    from litestar.routes.websocket import WebSocketRoute
 
     app = Litestar([PlainListener, ClassDocListener, MethodDocListener])
     handlers = {route.path: route.route_handler for route in app.routes if isinstance(route, WebSocketRoute)}

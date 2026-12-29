@@ -12,6 +12,7 @@ from litestar_asyncapi._compat import (
     generated_channels_plugin,
     generated_channels_topic,
     iter_channels_plugins,
+    should_include_handler,
 )
 from litestar_asyncapi.asyncapi.datastructures import (
     DiscoveredChannel,
@@ -19,7 +20,7 @@ from litestar_asyncapi.asyncapi.datastructures import (
     DiscoverySource,
     MessageDefinition,
 )
-from litestar_asyncapi.asyncapi.extractors.websocket import _path_parameters_to_parameters, _should_include_handler
+from litestar_asyncapi.asyncapi.extractors.websocket import _path_parameters_to_parameters
 from litestar_asyncapi.spec import OperationAction, Schema
 
 if TYPE_CHECKING:
@@ -88,7 +89,7 @@ def extract_channels_plugin_channels(
         route_topic = generated_channels_topic(route.route_handler)
         if route_topic is not None:
             routed.add((index, route_topic))
-        if not _should_include_handler(route.route_handler):
+        if not should_include_handler(route.route_handler):
             continue
         mode = generated_channels_mode(route.route_handler, app)
         provenance = f"ChannelsPlugin route {route.path_format} handler {route.route_handler.handler_name}"
@@ -105,6 +106,7 @@ def extract_channels_plugin_channels(
                     DiscoveredOperation(
                         action=OperationAction.SEND,
                         provenance=provenance,
+                        route_handler=route.route_handler,
                         messages=[
                             MessageDefinition(
                                 payload=payloads[route_topic],

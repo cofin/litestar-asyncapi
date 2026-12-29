@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING, Any
 from litestar import Litestar
 from litestar.exceptions import MissingDependencyException, SerializationException
 from litestar.params import KwargDefinition
+from litestar.types import Empty
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import is_undefined_default, native_example_value
+from litestar_asyncapi._compat import example_value, handler_type_encoders, is_undefined_default, kwarg_default
 from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.spec import MessageExample
 from litestar_asyncapi.spec.base import UNSET
@@ -18,25 +19,30 @@ if TYPE_CHECKING:
 __all__ = ("generate_example", "normalize_examples")
 
 
-def normalize_examples(values: list[Any], *, app: Litestar) -> list[MessageExample]:
+def _resolved_type_encoders(app: Litestar, route_handler: Any = None) -> Any:
+    if route_handler is not None:
+        encoders = handler_type_encoders(route_handler)
+        if encoders is not None:
+            return encoders
+    return app.type_encoders
+
+
+def normalize_examples(values: list[Any], *, app: Litestar, route_handler: Any = None) -> list[MessageExample]:
     """Normalize explicit values while preserving typed Message Example metadata."""
+    type_encoders = _resolved_type_encoders(app, route_handler)
     result = []
     for value in values:
         if isinstance(value, MessageExample):
             result.append(
                 MessageExample(
-                    payload=normalize_json_value(value.payload, app.type_encoders)
-                    if value.payload is not UNSET
-                    else UNSET,
-                    headers=normalize_json_value(value.headers, app.type_encoders)
-                    if value.headers is not None
-                    else None,
+                    payload=normalize_json_value(value.payload, type_encoders) if value.payload is not UNSET else UNSET,
+                    headers=normalize_json_value(value.headers, type_encoders) if value.headers is not None else None,
                     name=value.name,
                     summary=value.summary,
                 )
             )
         else:
-            result.append(MessageExample(payload=normalize_json_value(value, app.type_encoders)))
+            result.append(MessageExample(payload=normalize_json_value(value, type_encoders)))
     return result
 
 
@@ -69,24 +75,30 @@ def _polyfactory_parameter_exception() -> tuple[type[Exception], ...]:
 
 
 def generate_example(
-    field_definition: FieldDefinition, *, config: "AsyncAPIConfig", app: Litestar | None = None
+    field_definition: FieldDefinition,
+    *,
+    config: "AsyncAPIConfig",
+    app: Litestar | None = None,
+    route_handler: Any = None,
 ) -> Any:
     """Generate one wire value, or UNSET when automatic generation is disabled or fails."""
     if not config.create_examples:
         return UNSET
     app = app if app is not None else Litestar([])
+    type_encoders = _resolved_type_encoders(app, route_handler)
     try:
         kwarg = field_definition.kwarg_definition
-        if isinstance(kwarg, KwargDefinition) and not is_undefined_default(kwarg.default, app):
-            candidate = kwarg.default
+        default_from_kwarg = kwarg_default(kwarg) if isinstance(kwarg, KwargDefinition) else Empty
+        if not is_undefined_default(default_from_kwarg, app):
+            candidate = default_from_kwarg
         elif not is_undefined_default(field_definition.default, app):
             candidate = field_definition.default
         elif isinstance(kwarg, KwargDefinition) and kwarg.enum:
             candidate = kwarg.enum[0]
         else:
             _check_constraints(kwarg)
-            candidate = native_example_value(field_definition, app=app)
-        return normalize_json_value(candidate, app.type_encoders)
+            candidate = example_value(field_definition, app=app)
+        return normalize_json_value(candidate, type_encoders)
     except MissingDependencyException:
         raise
     except Exception as error:

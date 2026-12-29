@@ -49,10 +49,13 @@ operation fields that decorators leave empty. With
 the description too. This also applies to operations that a decorator adds, such
 as the explicit operations of a raw socket.
 
-``include_in_schema=False`` on a handler, router, or controller removes its
-routes from the document. Messages that reach the application through a broker
-rather than a route are not inferred; declare them as
-:ref:`contracts-without-a-route`.
+On Litestar 3, pass ``plugin_configs=[AsyncAPIRouteConfig(include_in_schema=False)]``
+or ``opt={"include_in_schema": False}`` on an application, router, controller,
+or WebSocket handler to control AsyncAPI visibility (with inner layers
+overriding outer layers). On Litestar 2, ``include_in_schema=False`` on a
+handler, router, or controller also removes its routes from the document.
+Messages that reach the application through a broker rather than a route are not
+inferred; declare them as :ref:`contracts-without-a-route`.
 
 .. _server-sent-events:
 

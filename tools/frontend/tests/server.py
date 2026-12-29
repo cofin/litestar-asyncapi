@@ -155,7 +155,11 @@ def interactive_config() -> AsyncAPIConfig:
 
 
 def create_app() -> Litestar:
+    inner_apps: list[Litestar] = []
+
     def mount(application: Litestar, prefix: str) -> asgi:
+        inner_apps.append(application)
+
         @asgi(prefix, is_mount=True, copy_scope=True)
         async def handler(scope: Scope, receive: Receive, send: Send) -> None:
             scope["root_path"] = scope.get("root_path", "") + prefix
@@ -182,7 +186,8 @@ def create_app() -> Litestar:
     mounted.docs = DocsConfig(path="/docs", renderer="scalar", interactive=True)
     mounted.servers["echo"].pathname = "/socket-app"
     routes.append(mount(Litestar([echo], plugins=[AsyncAPIPlugin(mounted)]), "/socket-app"))
-    return Litestar([*routes, echo, read_probe], plugins=[AsyncAPIPlugin(interactive_config())])
+    lifespans = [lambda _, app=app: app.lifespan() for app in inner_apps]
+    return Litestar([*routes, echo, read_probe], lifespan=lifespans, plugins=[AsyncAPIPlugin(interactive_config())])
 
 
 if __name__ == "__main__":

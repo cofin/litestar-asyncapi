@@ -1,6 +1,24 @@
+from copy import deepcopy
+from dataclasses import dataclass, field
+from enum import Enum
+
 import pytest
 
-from litestar_asyncapi.spec import Schema
+from litestar_asyncapi.spec import (
+    AsyncAPI,
+    Info,
+    Message,
+    MessageExample,
+    MultiFormatSchema,
+    OperationTrait,
+    Reference,
+    Schema,
+    SchemaType,
+    Server,
+    ServerVariable,
+)
+from litestar_asyncapi.spec.base import UNSET, BaseSchemaObject
+from litestar_asyncapi.spec.bindings import KafkaMessageBinding, KafkaServerBinding
 
 
 def test_null_literals_are_preserved() -> None:
@@ -12,15 +30,11 @@ def test_null_literals_are_preserved() -> None:
 
 
 def test_extensions_reject_standard_fields() -> None:
-    from litestar_asyncapi.spec import Message
-
     with pytest.raises(ValueError, match="extension"):
         Message(extensions={"payload": False}).to_schema()
 
 
 def test_message_examples_formats_and_security() -> None:
-    from litestar_asyncapi.spec import Message, MessageExample, MultiFormatSchema, OperationTrait, Reference, Server
-
     assert MessageExample().to_schema() == {}
     assert MessageExample(payload=None).to_schema() == {"payload": None}
     assert Message(payload=False).to_schema() == {"payload": False}
@@ -35,20 +49,12 @@ def test_message_examples_formats_and_security() -> None:
 
 
 def test_explicit_legacy_version_and_extensions() -> None:
-    from litestar_asyncapi.spec import AsyncAPI, Info, Message, ServerVariable
-
     assert AsyncAPI(info=Info("Example", "1"), asyncapi="3.0.0").to_schema()["asyncapi"] == "3.0.0"
     assert ServerVariable().to_schema() == {}
     assert Message(extensions={"x-example": {"value": None}}).to_schema() == {"x-example": {"value": None}}
 
 
 def test_deepcopy_omission_and_ordinary_enums() -> None:
-    from copy import deepcopy
-    from enum import Enum
-
-    from litestar_asyncapi.spec import MessageExample
-    from litestar_asyncapi.spec.base import UNSET
-
     class Choice(Enum):
         VALUE = "value"
 
@@ -59,8 +65,6 @@ def test_deepcopy_omission_and_ordinary_enums() -> None:
 
 
 def test_kafka_binding_keys_match_official_schema() -> None:
-    from litestar_asyncapi.spec.bindings import KafkaMessageBinding, KafkaServerBinding
-
     assert KafkaServerBinding(
         schema_registry_url="https://registry", schema_registry_vendor="confluent"
     ).to_schema() == {"schemaRegistryUrl": "https://registry", "schemaRegistryVendor": "confluent"}
@@ -74,10 +78,6 @@ def test_kafka_binding_keys_match_official_schema() -> None:
 
 
 def test_keys_without_alias_are_camel_cased() -> None:
-    from dataclasses import dataclass, field
-
-    from litestar_asyncapi.spec.base import BaseSchemaObject
-
     @dataclass(slots=True)
     class Session(BaseSchemaObject):
         logged_in: bool
@@ -92,10 +92,6 @@ def test_keys_without_alias_are_camel_cased() -> None:
 
 
 def test_non_string_alias_is_rejected() -> None:
-    from dataclasses import dataclass, field
-
-    from litestar_asyncapi.spec.base import BaseSchemaObject
-
     @dataclass(slots=True)
     class Invalid(BaseSchemaObject):
         value: int = field(default=1, metadata={"alias": 1})
@@ -105,8 +101,6 @@ def test_non_string_alias_is_rejected() -> None:
 
 
 def test_prefix_items_export_as_draft07_tuple_items() -> None:
-    from litestar_asyncapi.spec import SchemaType
-
     pair = [Schema(type=SchemaType.STRING), Schema(type=SchemaType.INTEGER)]
     wire_pair = [{"type": "string"}, {"type": "integer"}]
 
@@ -125,8 +119,6 @@ def test_prefix_items_export_as_draft07_tuple_items() -> None:
 
 
 def test_prefix_items_reject_ambiguous_tuple_keywords() -> None:
-    from litestar_asyncapi.spec import SchemaType
-
     pair = [Schema(type=SchemaType.STRING)]
     with pytest.raises(ValueError, match="items and additionalItems cannot both accompany prefixItems"):
         Schema(prefix_items=pair, items=Schema(type=SchemaType.STRING), additional_items=False).to_schema()
@@ -134,16 +126,12 @@ def test_prefix_items_reject_ambiguous_tuple_keywords() -> None:
         Schema(prefix_items=pair, items=[Schema(type=SchemaType.STRING)]).to_schema()
 
 
-def test_extensions_regex_unset_and_none_safety() -> None:
-    from litestar_asyncapi.spec import Message
-    from litestar_asyncapi.spec.base import UNSET
-
+def test_extensions_unset_and_none_safety() -> None:
     assert Message(extensions=None).to_schema() == {}  # type: ignore[arg-type]
     assert Message(extensions={"x-valid.key_1-a": 1, "x-omitted": UNSET}).to_schema() == {"x-valid.key_1-a": 1}
 
-    for invalid_key in ("x-", "x-foo bar", "x-a/b"):
-        with pytest.raises(ValueError, match="Invalid specification extension"):
-            Message(extensions={invalid_key: 1}).to_schema()
 
+@pytest.mark.parametrize(("key", "value"), [("x-", 1), ("x-foo bar", 1), ("x-a/b", 1), ("x-bad key", UNSET)])
+def test_invalid_extension_keys_are_rejected(key: str, value: object) -> None:
     with pytest.raises(ValueError, match="Invalid specification extension"):
-        Message(extensions={"x-bad key": UNSET}).to_schema()
+        Message(extensions={key: value}).to_schema()

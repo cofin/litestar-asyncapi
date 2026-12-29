@@ -121,6 +121,25 @@ Document and discovery changes
   mutable accessors return defensive copies. ``clear_cache()`` preserves
   ownership.
 
+Litestar 3 compatibility
+------------------------
+
+``litestar-asyncapi`` supports both Litestar 2.25+ and Litestar 3.0:
+
+- **Layered WebSocket visibility**: Litestar 3 scopes ``include_in_schema`` on
+  ``Litestar``, ``Router``, and ``Controller`` to HTTP OpenAPI routes. Use
+  ``plugin_configs=[AsyncAPIRouteConfig(include_in_schema=...)]`` (with
+  ``AsyncAPIPlugin`` registered) or ``opt={"include_in_schema": ...}`` on any
+  layer or WebSocket handler.
+- **Explicit path parameters**: On Litestar 3, declare WebSocket path
+  parameters with ``FromPath[T]`` or ``Annotated[T, PathParameter(...)]`` (or
+  layer ``parameters=[PathParameter(...)]``). Path parameter metadata is read
+  directly from Litestar 3's resolved request parameter definitions.
+- **Optional extras**: Install ``litestar-asyncapi[cli]``,
+  ``litestar-asyncapi[yaml]``, ``litestar-asyncapi[examples]``, or
+  ``litestar-asyncapi[all]`` to install the optional CLI, YAML, and example
+  generation dependencies on both Litestar 2 and Litestar 3.
+
 Before deploying, inspect JSON output and test real application encoders, DTOs,
 security, and message validation. Documentation guards and security
 declarations are separate from socket authorization. See :doc:`documentation-ui`

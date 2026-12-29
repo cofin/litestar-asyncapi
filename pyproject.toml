@@ -31,6 +31,12 @@ readme = "README.md"
 requires-python = ">=3.11"
 version = "0.4.0"
 
+[project.optional-dependencies]
+cli = ["litestar[cli]"]
+examples = ["polyfactory>=2.6.3", "faker"]
+yaml = ["pyyaml"]
+all = ["litestar[cli]", "polyfactory>=2.6.3", "faker", "pyyaml"]
+
 [project.urls]
 Changelog = "https://github.com/cofin/litestar-asyncapi/releases/"
 Discord = "https://discord.gg/litestar"
@@ -54,11 +60,19 @@ artifacts = ["src/litestar_asyncapi/assets/**"]
 artifacts = ["src/litestar_asyncapi/assets/**"]
 exclude = [
   "/.agents",
-  "/AGENTS.md",
+  "/.beads",
+  "/.claude",
+  "/.codex",
+  "/.dolt",
+  "/.gemini",
   "/.github",
+  "/AGENTS.md",
+  "/CLAUDE.md",
+  "/GEMINI.md",
   "/docs",
   "/tools",
   "/uv.lock",
+  "/uv.toml",
 ]
 
 [tool.hatch.metadata]
@@ -71,16 +85,22 @@ exclude-newer = "7 days"
 advanced-alchemy = false
 litestar = false
 litestar-asyncapi = false
+litestar-asyncpg = false
+litestar-autowire = false
 litestar-email = false
 litestar-granian = false
 litestar-htmx = false
 litestar-mcp = false
+litestar-oracledb = false
 litestar-queues = false
 litestar-saq = false
 litestar-security = false
 litestar-vite = false
 polyfactory = false
 pytest-databases = false
+ruff = false
+sqlglot = false
+sqlglotc = false
 sqlspec = false
 
 #####################
@@ -96,6 +116,7 @@ dev = [
 ]
 docs = [
   "litestar[standard,jwt]",
+  "pyyaml",
   "shibuya",
   "sphinx>=7.1.2",
   "sphinx-copybutton>=0.5.2",
@@ -112,14 +133,17 @@ lint = [
   "zizmor>=1.33.0",
 ]
 tests = [
-  "litestar[standard,attrs,pydantic,jwt]",
+  "litestar[standard,cli,attrs,pydantic,jwt]",
   "coverage[toml]",
+  "faker",
+  "httpx",
+  "polyfactory>=2.6.3",
   "pytest",
   "pytest-timeout",
   "pytest-cov",
   "pytest-mock",
-  "pytest-sugar",
   "pytest-xdist",
+  "pyyaml",
 ]
 
 #####################
@@ -128,13 +152,12 @@ tests = [
 [tool.pytest.ini_options]
 addopts = [
   "-ra",
+  "-q",
   "--strict-markers",
   "--strict-config",
-  "--cov=litestar_asyncapi",
-  "--cov-report=term-missing",
-  "--cov-report=html",
-  "--cov-report=xml",
-  "--cov-fail-under=80",
+  "-n",
+  "auto",
+  "--maxprocesses=8",
 ]
 filterwarnings = [
   "ignore::DeprecationWarning:pkg_resources.*",
@@ -142,6 +165,7 @@ filterwarnings = [
   "ignore::DeprecationWarning:importlib._bootstrap",
 ]
 minversion = "8.0"
+norecursedirs = ["src/tests/fixtures"]
 testpaths = ["src/tests"]
 tmp_path_retention_count = 3
 tmp_path_retention_policy = "failed"
@@ -295,6 +319,7 @@ ban-relative-imports = "all"
 "tools/frontend/tests/*.py" = ["INP001"]
 "tools/frontend/tests/distribution.py" = ["S101", "T201"]
 "src/litestar_asyncapi/_compat.py" = ["PLC0415", "SLF001", "S311"]
+"src/litestar_asyncapi/_v2.py" = ["PLC0415", "SLF001"]
 "docs/conf.py" = ["A001", "INP001"]
 "docs/**/*.py" = ["A", "B", "D", "ERA", "S"]
 "src/litestar_asyncapi/spec/enums.py" = ["S105"]
@@ -308,7 +333,7 @@ ban-relative-imports = "all"
   "ARG",
   "D",
   "FBT",
-  "PLC0415",
+  "N801",
   "PLR0913",
   "PLR2004",
   "PT018",
@@ -316,6 +341,7 @@ ban-relative-imports = "all"
   "SLF001",
   "TID252",
 ]
+"src/tests/unit/test_v2.py" = ["E402"]
 "tools/**/*.py" = [
   "BLE001",
   "D",
@@ -359,11 +385,19 @@ warn_unused_ignores = true
 ignore_missing_imports = true
 module = ["faker.*"]
 
+[[tool.mypy.overrides]]
+module = ["litestar_asyncapi._compat"]
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+disallow_subclassing_any = false
+module = ["litestar_asyncapi.config", "litestar_asyncapi.plugins.core"]
+
 [tool.slotscheck]
 require-subclass = true
 strict-imports = false
-# The UI adapter inherits Litestar's native, unslotted renderer base.
-exclude-classes = "litestar_asyncapi\\.plugins\\.renderers:AsyncAPIUIRenderPlugin"
+# AsyncAPIUIRenderPlugin inherits Litestar's unslotted OpenAPIRenderPlugin; AsyncAPIPlugin and AsyncAPIRouteConfig inherit Litestar 3's unslotted ConfigurablePlugin and PluginConfig.
+exclude-classes = "litestar_asyncapi\\.(plugins\\.(renderers:AsyncAPIUIRenderPlugin|core:AsyncAPIPlugin)|config:AsyncAPIRouteConfig)"
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]

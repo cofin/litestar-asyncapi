@@ -1,18 +1,54 @@
-import pytest
+"""Unit tests for explicit contract definitions and discovered channel datastructures."""
 
-from litestar_asyncapi.asyncapi.datastructures import DiscoveredChannel, DiscoverySource, MessageDefinition
-from litestar_asyncapi.spec import Schema, SchemaType
+import pytest
+from litestar import Litestar, Router, websocket_listener
+from litestar.exceptions import ImproperlyConfiguredException
+
+from litestar_asyncapi import (
+    AsyncAPIConfig,
+    ChannelDefinition,
+    MessageDefinition,
+    OperationDefinition,
+    asyncapi_operation,
+)
+from litestar_asyncapi.asyncapi.datastructures import DiscoveredChannel, DiscoverySource
+from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
+from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator, _discover_channels
+from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
+from litestar_asyncapi.spec import (
+    CorrelationId,
+    MessageExample,
+    OperationAction,
+    Reference,
+    Reply,
+    Schema,
+    SchemaType,
+    SecurityScheme,
+    Server,
+    Tag,
+)
 
 
 def test_message_definition_retains_payload_contract() -> None:
     payload = Schema(type=SchemaType.OBJECT)
-    discovered = MessageDefinition(name="UserCreated", payload=payload, content_type="application/json")
-
-    message = discovered
+    message = MessageDefinition(name="UserCreated", payload=payload, content_type="application/json")
     assert message.name == "UserCreated"
     assert message.content_type == "application/json"
     assert isinstance(message.payload, Schema)
     assert message.payload.type == SchemaType.OBJECT
+
+
+def test_explicit_message_examples_normalize_only_at_assembly() -> None:
+    example = MessageExample(name="empty", payload=None, headers={"id": "1"})
+    definition = MessageDefinition(payload=int | None, examples=[example])
+    config = AsyncAPIConfig(
+        channels=[ChannelDefinition("events", "events", [OperationDefinition(action="send", messages=[definition])])]
+    )
+    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    message = next(iter(document["channels"]["events"]["messages"].values()))
+    assert message["examples"] == [{"name": "empty", "payload": None, "headers": {"id": "1"}}]
+    assert definition.examples[0] is example
+    assert definition.payload == int | None
 
 
 def test_discovered_channel_defaults() -> None:
@@ -24,12 +60,6 @@ def test_discovered_channel_defaults() -> None:
 
 
 def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() -> None:
-    from litestar import Litestar, websocket_listener
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition, MessageDefinition, OperationDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator, _discover_channels
-    from litestar_asyncapi.spec import CorrelationId, OperationAction, Reference, Reply, SecurityScheme, Server, Tag
-
     @websocket_listener("/same")
     async def handler(data: str) -> None:
         return None
@@ -80,25 +110,12 @@ def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() ->
 
 
 def test_explicit_channel_conflicts_identify_both_sources() -> None:
-    from litestar import Litestar
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import AsyncAPIConfig, ChannelDefinition
-    from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
-
     config = AsyncAPIConfig(channels=[ChannelDefinition("same", "one"), ChannelDefinition("same", "two")])
     with pytest.raises(ImproperlyConfiguredException, match=r"channels\[0\].*channels\[1\]"):
         AsyncAPIGenerator(Litestar([]), config).build_schema()
 
 
 def test_layered_native_handler_options_supply_typed_definitions() -> None:
-    from litestar import Litestar, Router, websocket_listener
-
-    from litestar_asyncapi import MessageDefinition, OperationDefinition, asyncapi_operation
-    from litestar_asyncapi.asyncapi.extractors import extract_websocket_channels
-    from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
-    from litestar_asyncapi.spec import OperationAction
-
     @websocket_listener("/inherited")
     async def inherited(data: str) -> None:
         return None
@@ -116,8 +133,7 @@ def test_layered_native_handler_options_supply_typed_definitions() -> None:
         }
     )
     app = Litestar([Router("/parent", route_handlers=[inherited, local], opt={ASYNCAPI_OPT_KEY: metadata})])
-    channels = extract_websocket_channels(app)
-    by_path = {channel.address: channel for channel in channels}
+    by_path = {channel.address: channel for channel in extract_websocket_channels(app)}
     assert by_path["/parent/inherited"].operations[0].summary == "router"
     assert by_path["/parent/inherited"].operations[0].messages[0].payload is int
     assert by_path["/parent/local"].operations[0].summary == "handler wins"
@@ -125,11 +141,6 @@ def test_layered_native_handler_options_supply_typed_definitions() -> None:
 
 
 def test_operation_definition_normalizes_action_text() -> None:
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import MessageDefinition, OperationDefinition
-    from litestar_asyncapi.spec import OperationAction
-
     assert OperationDefinition(action=" Send ").action is OperationAction.SEND
     assert OperationDefinition(action="RECEIVE").action is OperationAction.RECEIVE
     with pytest.raises(ValueError, match=r"Invalid action 'publish'\. Expected 'send' or 'receive'\."):

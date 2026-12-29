@@ -33,8 +33,13 @@ Install the package into the environment of your Litestar application:
 
          $ poetry add litestar-asyncapi
 
-It supports Python 3.11 to 3.15 and Litestar 2.25 or later. The documentation UI
-ships inside the wheel, so the application needs neither Node nor a CDN.
+It supports Python 3.11 to 3.15 and Litestar 2.25 or later (including Litestar
+3.0). The documentation UI ships inside the wheel, so the application needs
+neither Node nor a CDN. Optional extras install additional dependencies when
+needed: ``litestar-asyncapi[cli]`` for the ``litestar asyncapi`` command,
+``litestar-asyncapi[yaml]`` for YAML responses and export,
+``litestar-asyncapi[examples]`` for generated payload examples, or
+``litestar-asyncapi[all]`` for all three.
 
 A first application
 -------------------

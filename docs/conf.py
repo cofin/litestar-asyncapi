@@ -73,6 +73,7 @@ html_theme_options = {
     "globaltoc_expand_depth": 1,
     "light_logo": "_static/logo.svg",
     "navigation_with_keys": True,
+    "og_image_url": "https://raw.githubusercontent.com/litestar-org/branding/main/assets/projects/litestar-asyncapi/banners/banner-inline-dark.png",
     "nav_links": [
         {
             "title": "Learn",

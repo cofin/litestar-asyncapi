@@ -1,0 +1,128 @@
+"""Litestar 2.x compatibility helpers isolated for clean removal at Litestar 3.0 GA."""
+
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar, cast
+
+from litestar.types import Empty
+
+if TYPE_CHECKING:
+    from litestar._openapi.schema_generation.schema import SchemaCreator
+    from litestar.dto import AbstractDTO
+    from litestar.openapi.spec import Reference, Schema
+    from litestar.types.internal_types import PathParameterDefinition
+    from litestar.typing import FieldDefinition
+
+__all__ = (
+    "ConfigurablePlugin",
+    "PluginConfig",
+    "create_dto_schema",
+    "handler_data_dto",
+    "handler_path_parameters",
+    "handler_return_dto",
+    "handler_signature_namespace",
+    "handler_type_encoders",
+    "kwarg_default",
+    "should_include_handler",
+)
+
+ConfigT = TypeVar("ConfigT", bound="PluginConfig | None")
+
+
+class PluginConfig:
+    """Fallback base for Litestar 2 where ``litestar.plugins.PluginConfig`` does not exist."""
+
+    __slots__ = ()
+    plugin_class: ClassVar[type[Any]]
+
+    def merge(self, outer: Any) -> Self:
+        """Return the closer layer configuration by default."""
+        del outer
+        return self
+
+
+class ConfigurablePlugin(Generic[ConfigT]):
+    """Fallback base for Litestar 2 where ``litestar.plugins.ConfigurablePlugin`` does not exist."""
+
+    __slots__ = ()
+
+
+def should_include_handler(handler: Any) -> bool:
+    """Return whether a route handler is included via Litestar 2 ownership layers or ``opt``."""
+    opt_flag = handler.opt.get("include_in_schema")
+    if isinstance(opt_flag, bool):
+        return opt_flag
+    if hasattr(handler, "resolve_include_in_schema"):
+        return bool(handler.resolve_include_in_schema())
+    included = True
+    for layer in handler.ownership_layers:
+        layer_flag = getattr(layer, "include_in_schema", None)
+        if isinstance(layer_flag, bool):
+            included = layer_flag
+    return included
+
+
+def handler_path_parameters(
+    handler: Any, path_parameters: "dict[str, PathParameterDefinition]"
+) -> "dict[str, FieldDefinition]":
+    """Extract non-DI, non-reserved path parameter fields from a Litestar 2 route handler."""
+    from litestar import constants as litestar_constants
+    from litestar import params as litestar_params
+
+    reserved_kwargs: tuple[str, ...] = getattr(litestar_constants, "RESERVED_KWARGS", ())
+    dependency_kwarg: type[Any] | tuple[type[Any], ...] = getattr(litestar_params, "DependencyKwarg", ())
+    reserved = frozenset((*reserved_kwargs, "receive", "send", "connection_lifespan_dependencies"))
+    sig_params = handler.parsed_fn_signature.parameters
+    dependencies = set(handler.resolve_dependencies())
+    result: dict[str, FieldDefinition] = {}
+    for name in path_parameters:
+        field_def = sig_params.get(name)
+        if (
+            field_def is None
+            or name in reserved
+            or name in dependencies
+            or isinstance(field_def.kwarg_definition, dependency_kwarg)
+        ):
+            continue
+        result[name] = field_def
+    return result
+
+
+def kwarg_default(kwarg: Any) -> Any:
+    """Return a Litestar 2 ``KwargDefinition.default`` value or ``Empty``."""
+    return getattr(kwarg, "default", Empty)
+
+
+def handler_type_encoders(handler: Any) -> Any:
+    """Resolve type encoders from a Litestar 2 route handler."""
+    return handler.resolve_type_encoders()
+
+
+def handler_signature_namespace(handler: Any) -> dict[str, Any]:
+    """Resolve the signature namespace from a Litestar 2 route handler."""
+    return cast("dict[str, Any]", handler.resolve_signature_namespace())
+
+
+def handler_data_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
+    """Resolve the data DTO from a Litestar 2 route handler."""
+    return cast("type[AbstractDTO[Any]] | None", handler.resolve_data_dto())
+
+
+def handler_return_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
+    """Resolve the return DTO from a Litestar 2 route handler."""
+    return cast("type[AbstractDTO[Any]] | None", handler.resolve_return_dto())
+
+
+def create_dto_schema(
+    dto: "type[AbstractDTO[Any]]",
+    *,
+    field_definition: "FieldDefinition",
+    route_handler: Any,
+    schema_creator: "SchemaCreator",
+) -> "Schema | Reference":
+    """Generate an OpenAPI schema from a Litestar 2 DTO using ``handler_id``."""
+    create_openapi_schema = cast("Any", dto.create_openapi_schema)
+    return cast(
+        "Schema | Reference",
+        create_openapi_schema(
+            field_definition=field_definition, handler_id=route_handler.handler_id, schema_creator=schema_creator
+        ),
+    )

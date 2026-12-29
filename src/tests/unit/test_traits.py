@@ -1,9 +1,18 @@
 from dataclasses import dataclass
 from typing import cast
 
+import pytest
 from litestar import Litestar, WebSocket, websocket
+from litestar.exceptions import ImproperlyConfiguredException
 
-from litestar_asyncapi import AsyncAPIConfig, asyncapi_message, asyncapi_operation
+from litestar_asyncapi import (
+    AsyncAPIConfig,
+    ChannelDefinition,
+    MessageDefinition,
+    OperationDefinition,
+    asyncapi_message,
+    asyncapi_operation,
+)
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.spec import Message, MessageTrait, OperationAction, OperationTrait, Reference
 
@@ -53,11 +62,6 @@ def test_traits_are_emitted_and_referenced() -> None:
 
 
 def test_empty_trait_lists_preserved_and_unknown_trait_lists_valid_names() -> None:
-    import pytest
-    from litestar.exceptions import ImproperlyConfiguredException
-
-    from litestar_asyncapi import ChannelDefinition, MessageDefinition, OperationDefinition
-
     explicit_empty = AsyncAPIConfig(
         channels=[
             ChannelDefinition(
