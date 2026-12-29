@@ -117,10 +117,10 @@ dev = [
 docs = [
   "litestar[standard,jwt]",
   "pyyaml",
-  "shibuya",
-  "sphinx>=7.1.2",
+  "shibuya>=2026.7.12",
+  "sphinx>=9.0.0",
   "sphinx-copybutton>=0.5.2",
-  "sphinx-design>=0.5.0",
+  "sphinx-design>=0.7.0",
 ]
 lint = [
   "codespell",
@@ -320,7 +320,7 @@ ban-relative-imports = "all"
 "tools/frontend/tests/distribution.py" = ["S101", "T201"]
 "src/litestar_asyncapi/_compat.py" = ["PLC0415", "SLF001", "S311"]
 "src/litestar_asyncapi/_v2.py" = ["PLC0415", "SLF001"]
-"docs/conf.py" = ["A001", "INP001"]
+"docs/conf.py" = ["A001", "E402", "INP001"]
 "docs/**/*.py" = ["A", "B", "D", "ERA", "S"]
 "src/litestar_asyncapi/spec/enums.py" = ["S105"]
 "src/litestar_asyncapi/config.py" = ["PLC0415"]
@@ -401,4 +401,4 @@ exclude-classes = "litestar_asyncapi\\.(plugins\\.(renderers:AsyncAPIUIRenderPlu
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]
-skip = 'uv.lock,package-lock.json,docs/_build'
+skip = 'uv.lock,package-lock.json,docs/_build,docs/_inv'

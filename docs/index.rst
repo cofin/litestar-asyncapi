@@ -52,7 +52,7 @@ Litestar AsyncAPI discovers :doc:`WebSocket and Server-Sent Event routes <websoc
       <a href="getting-started.html" class="la-btn la-btn--primary btn-no-wrap">Get Started</a>
       <a href="websocket-handlers.html" class="la-btn la-btn--secondary btn-no-wrap">WebSocket &amp; SSE</a>
       <a href="documentation-ui.html" class="la-btn la-btn--secondary btn-no-wrap">Documentation UI</a>
-      <a href="reference.html" class="la-btn la-btn--secondary btn-no-wrap">API Reference</a>
+      <a href="reference/index.html" class="la-btn la-btn--secondary btn-no-wrap">API Reference</a>
 
 .. grid:: 1 1 2 2
    :padding: 0
@@ -121,9 +121,7 @@ Litestar AsyncAPI discovers :doc:`WebSocket and Server-Sent Event routes <websoc
    :titlesonly:
    :caption: Reference
 
-   API Reference <reference>
-   Specification Models <spec-reference>
-   CLI Reference <cli>
+   API Reference <reference/index>
 
 .. toctree::
    :hidden:
