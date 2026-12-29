@@ -15,6 +15,7 @@ from litestar import Litestar
 from litestar.params import KwargDefinition
 from litestar.plugins.pydantic import PydanticPlugin
 from litestar.typing import FieldDefinition
+from polyfactory.factories.base import BaseFactory
 from polyfactory.factories.dataclass_factory import DataclassFactory
 from pydantic import BaseModel, Field
 from pydantic.fields import PydanticUndefined
@@ -231,3 +232,26 @@ def test_unserializable_default_raises_warning_and_returns_unset() -> None:
     field = FieldDefinition.from_annotation(Opaque, default=Opaque())
     with pytest.warns(UserWarning, match="Omitting automatic AsyncAPI example"):
         assert generate_example(field, config=AsyncAPIConfig(create_examples=True)) is UNSET
+
+
+def test_example_factory_forwards_extra_get_or_create_factory_kwargs(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen_kwargs: list[dict[str, Any]] = []
+    original_get_field_value = BaseFactory.get_field_value.__func__
+    original_get_or_create = BaseFactory._get_or_create_factory.__func__
+
+    def wrapped_get_or_create(cls: Any, model: type[Any], *args: Any, **kwargs: Any) -> Any:
+        seen_kwargs.append(dict(kwargs))
+        return original_get_or_create(cls, model)
+
+    def wrapped_get_field_value(cls: Any, field_meta: Any, *args: Any, **kwargs: Any) -> Any:
+        if field_meta.annotation is _DataclassPayload:
+            return cls._get_or_create_factory(model=_DataclassPayload, build_context={"seen_models": set()}).build()
+        return original_get_field_value(cls, field_meta, *args, **kwargs)
+
+    monkeypatch.setattr(BaseFactory, "_get_or_create_factory", classmethod(wrapped_get_or_create))
+    monkeypatch.setattr(BaseFactory, "get_field_value", classmethod(wrapped_get_field_value))
+    example = generate_example(
+        FieldDefinition.from_annotation(_DataclassPayload), config=AsyncAPIConfig(create_examples=True)
+    )
+    assert isinstance(example["value"], int)
+    assert seen_kwargs == [{"build_context": {"seen_models": set()}}]

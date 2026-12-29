@@ -697,8 +697,8 @@ def example_value(field: FieldDefinition, *, app: Litestar | None = None) -> Any
         __min_collection_length__ = 1
 
         @classmethod
-        def _get_or_create_factory(cls, model: type[Any]) -> Any:
-            factory = cast("Any", BaseFactory._get_or_create_factory).__func__(cls, model)
+        def _get_or_create_factory(cls, model: type[Any], *args: Any, **kwargs: Any) -> Any:
+            factory = cast("Any", BaseFactory._get_or_create_factory).__func__(cls, model, *args, **kwargs)
             return factory.create_factory(
                 model,
                 **{
