@@ -142,7 +142,14 @@ docs:                                             ## Build the HTML documentatio
 	@$(DOCS_RUN) python -m tools.docs.export_example_documents
 	@$(DOCS_RUN) python -m tools.docs.generate_cli_docs
 	@$(DOCS_RUN) sphinx-build -W --keep-going -b html docs docs/_build/html
+	@$(DOCS_RUN) python -m tools.docs.verify_docs_artifacts
 	@echo "${OK} Docs build complete 📚"
+
+.PHONY: docs-update-inventories
+docs-update-inventories:                            ## Refresh cached upstream Sphinx objects.inv inventories
+	@echo "${INFO} Updating intersphinx inventories... 📚"
+	@$(DOCS_RUN) python -m tools.docs.update_inventories
+	@echo "${OK} Inventories updated 📚"
 
 .PHONY: docs-serve
 docs-serve: docs                                  ## Build and serve the documentation locally

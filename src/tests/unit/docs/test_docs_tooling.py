@@ -25,7 +25,10 @@ def _load_tool(name: str) -> ModuleType:
 
 export_example_documents = _load_tool("export_example_documents")
 generate_cli_docs = _load_tool("generate_cli_docs")
+llms_txt = _load_tool("llms_txt")
 scan_public_docstrings = _load_tool("scan_public_docstrings")
+update_inventories = _load_tool("update_inventories")
+verify_docs_artifacts = _load_tool("verify_docs_artifacts")
 
 
 def test_generate_cli_docs_renders_rst_list_table_and_omits_unset_default() -> None:
@@ -90,3 +93,69 @@ class Outer:
     with pytest.raises(SystemExit) as exc_info:
         scan_public_docstrings.main(["--help"])
     assert exc_info.value.code == 0
+
+
+def test_update_inventories_validates_and_builds_offline_mapping(tmp_path: Path) -> None:
+    """InventoryUpdater rejects invalid headers and builds offline-safe intersphinx mappings."""
+    with pytest.raises(ValueError, match="Invalid Sphinx inventory v2 header"):
+        update_inventories.InventoryUpdater.validate_inventory_bytes("https://example.com/", b"not an inventory")
+
+    docs_dir = tmp_path / "docs"
+    inv_dir = docs_dir / "_inv"
+    inv_dir.mkdir(parents=True)
+    (inv_dir / "python.inv").write_bytes(b"# Sphinx inventory version 2\n")
+
+    offline_mapping = update_inventories.InventoryUpdater.build_intersphinx_mapping(docs_dir, offline=True)
+    assert offline_mapping == {"python": ("https://docs.python.org/3", ("_inv/python.inv",))}
+
+    online_mapping = update_inventories.InventoryUpdater.build_intersphinx_mapping(docs_dir, offline=False)
+    assert online_mapping["python"] == ("https://docs.python.org/3", ("_inv/python.inv", None))
+    assert online_mapping["litestar"] == ("https://docs.litestar.dev/latest/", (None,))
+
+
+def test_llms_txt_section_grouping_urls_and_redirects(tmp_path: Path) -> None:
+    """SphinxLlmsGenerator groups pages, resolves URLs, and writes hash-preserving redirects."""
+    generator = llms_txt.SphinxLlmsGenerator()
+    assert generator.resolve_doc_url("index") == "https://cofin.github.io/litestar-asyncapi/"
+    assert (
+        generator.resolve_doc_url("reference/plugin")
+        == "https://cofin.github.io/litestar-asyncapi/reference/plugin.html"
+    )
+    assert generator.resolve_section_group("reference/plugin") == "API Reference"
+    assert generator.resolve_section_group("documentation-ui") == "Integrations"
+    assert generator.resolve_section_group("getting-started") == "Overview & Getting Started"
+
+    written = llms_txt.write_legacy_redirects(tmp_path, {"reference.html": "reference/index.html"})
+    assert written == [tmp_path / "reference.html"]
+    stub = written[0].read_text(encoding="utf-8")
+    assert "url=reference/index.html" in stub
+    assert "window.location.hash" in stub
+
+
+def test_verify_docs_artifacts_reports_missing_and_oversized_outputs(tmp_path: Path) -> None:
+    """Artifact verification passes on valid output and flags missing files, oversized pages, and excess TOC items."""
+    missing_errors = verify_docs_artifacts.verify(tmp_path / "missing")
+    assert missing_errors == [f"Built documentation directory does not exist: {tmp_path / 'missing'}"]
+
+    site = tmp_path / "html"
+    ref_dir = site / "reference"
+    ref_dir.mkdir(parents=True)
+    (site / "objects.inv").write_bytes(b"# Sphinx inventory version 2\n")
+    (site / "llms.txt").write_text("# Litestar AsyncAPI\n", encoding="utf-8")
+    (site / "llms-full.txt").write_text("AsyncAPIPlugin AsyncAPIConfig litestar asyncapi export\n", encoding="utf-8")
+    for src, target in verify_docs_artifacts.LEGACY_REDIRECTS.items():
+        (site / src).write_text(f'<a href="{target}">{target}</a>', encoding="utf-8")
+    (ref_dir / "plugin.html").write_text(
+        '<div class="localtoc"><ul><li><a href="#a">a</a></li></ul></div><p>Clean</p>', encoding="utf-8"
+    )
+    assert verify_docs_artifacts.verify(site) == []
+
+    excessive_toc = "<li>x</li>" * (verify_docs_artifacts.MAX_LOCAL_TOC_ITEMS + 1)
+    (ref_dir / "plugin.html").write_text(
+        f'<div class="localtoc"><ul>{excessive_toc}</ul></div>'
+        + ("a" * (verify_docs_artifacts.MAX_REFERENCE_BYTES + 1)),
+        encoding="utf-8",
+    )
+    errors = verify_docs_artifacts.verify(site)
+    assert any("bytes (limit" in err for err in errors)
+    assert any("local TOC items (limit" in err for err in errors)

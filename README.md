@@ -31,9 +31,9 @@
   &middot;
   <a href="https://cofin.github.io/litestar-asyncapi/documentation-ui.html">Documentation UI</a>
   &middot;
-  <a href="https://cofin.github.io/litestar-asyncapi/cli.html">CLI Reference</a>
+  <a href="https://cofin.github.io/litestar-asyncapi/reference/cli.html">CLI Reference</a>
   &middot;
-  <a href="https://cofin.github.io/litestar-asyncapi/reference.html">API Reference</a>
+  <a href="https://cofin.github.io/litestar-asyncapi/reference/index.html">API Reference</a>
 </p>
 
 </div>
@@ -52,7 +52,7 @@
 | **Native Schema Generation** | Litestar `SchemaCreator`, `DataclassDTO`, `MsgspecDTO`, `PydanticDTO`, Draft07 tuple bounds | [Schema Generation](https://cofin.github.io/litestar-asyncapi/schema-generation.html) |
 | **ChannelsPlugin & Security** | `ChannelsPlugin`, `Server`, `SecurityScheme`, OpenAPI server and security inheritance | [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html), [Security & Servers](https://cofin.github.io/litestar-asyncapi/security-and-servers.html) |
 | **Packaged UI & Console** | `AsyncAPIUIRenderPlugin`, `AsyncAPIRenderPlugin`, `DocsConfig(renderer=..., interactive=...)` | [Documentation UI & Console](https://cofin.github.io/litestar-asyncapi/documentation-ui.html) |
-| **Headless CLI Export** | `litestar asyncapi export`, `AsyncAPIPlugin` | [CLI Reference](https://cofin.github.io/litestar-asyncapi/cli.html) |
+| **Headless CLI Export** | `litestar asyncapi export`, `AsyncAPIPlugin` | [CLI Reference](https://cofin.github.io/litestar-asyncapi/reference/cli.html) |
 
 ## Installation
 
@@ -137,8 +137,8 @@ Full guides and API reference are published at **[https://cofin.github.io/litest
 - [Schema Generation](https://cofin.github.io/litestar-asyncapi/schema-generation.html): Native Litestar schemas, DTOs, Draft07 tuples, and example generation.
 - [ChannelsPlugin](https://cofin.github.io/litestar-asyncapi/channels-plugin.html) & [Security & Servers](https://cofin.github.io/litestar-asyncapi/security-and-servers.html): Subscriber routes, broker topics, servers, and OpenAPI server and security inheritance.
 - [Documentation UI & Console](https://cofin.github.io/litestar-asyncapi/documentation-ui.html): React and Scalar renderers, custom render plugins, and interactive console rules.
-- [Exporting Documents](https://cofin.github.io/litestar-asyncapi/export.html) & [CLI Reference](https://cofin.github.io/litestar-asyncapi/cli.html): Headless JSON and YAML export workflows.
-- [Migration Guide](https://cofin.github.io/litestar-asyncapi/migration.html), [Runnable Examples](https://cofin.github.io/litestar-asyncapi/examples.html), and [API Reference](https://cofin.github.io/litestar-asyncapi/reference.html).
+- [Exporting Documents](https://cofin.github.io/litestar-asyncapi/export.html) & [CLI Reference](https://cofin.github.io/litestar-asyncapi/reference/cli.html): Headless JSON and YAML export workflows.
+- [Migration Guide](https://cofin.github.io/litestar-asyncapi/migration.html), [Runnable Examples](https://cofin.github.io/litestar-asyncapi/examples.html), and [API Reference](https://cofin.github.io/litestar-asyncapi/reference/index.html).
 
 ## Contributing & License
 

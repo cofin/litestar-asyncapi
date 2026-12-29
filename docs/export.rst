@@ -53,4 +53,4 @@ Recap
 - ``litestar asyncapi export`` writes the document as JSON or YAML without
   starting a server.
 - Existing files are kept unless ``--overwrite`` is given.
-- Next, browse :doc:`examples`; :doc:`cli` lists every option.
+- Next, browse :doc:`examples`; :doc:`reference/cli` lists every option.

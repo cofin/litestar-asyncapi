@@ -6,8 +6,17 @@ and ``Changed`` never collide under ``sphinx-build -W``, and ``linkcheck_ignore`
 skips local example URLs, Shield status badges, and self-hosted GitHub Pages links.
 """
 
+import sys
 from importlib import metadata
+from pathlib import Path
 from typing import TYPE_CHECKING
+
+DOCS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = DOCS_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.docs.update_inventories import InventoryUpdater
 
 if TYPE_CHECKING:
     from sphinx.application import Sphinx
@@ -22,16 +31,29 @@ extensions = [
     "sphinx.ext.autodoc",
     "sphinx.ext.autosectionlabel",
     "sphinx.ext.githubpages",
+    "sphinx.ext.intersphinx",
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
     "sphinx_copybutton",
     "sphinx_design",
+    "tools.docs.llms_txt",
 ]
 
+intersphinx_mapping = InventoryUpdater.build_intersphinx_mapping(DOCS_DIR)
+llms_txt_base_url = "https://cofin.github.io/litestar-asyncapi/"
+legacy_redirects = {
+    "reference.html": "reference/index.html",
+    "spec-reference.html": "reference/spec-core.html",
+    "cli.html": "reference/cli.html",
+}
+
 autoclass_content = "class"
-autodoc_default_options = {"members": True, "show-inheritance": True, "special-members": "__init__"}
+autodoc_class_signature = "mixed"
+autodoc_default_options = {"members": True, "show-inheritance": True, "special-members": False}
 autodoc_member_order = "bysource"
 autodoc_preserve_defaults = True
+autodoc_typehints = "description"
+autodoc_typehints_description_target = "documented_params"
 autodoc_typehints_format = "short"
 autosectionlabel_prefix_document = True
 autosectionlabel_maxdepth = 2
@@ -39,12 +61,16 @@ copybutton_prompt_text = "$ "
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 napoleon_use_ivar = True
+napoleon_use_param = True
+napoleon_use_rtype = True
+napoleon_preprocess_types = True
 python_display_short_literal_types = True
 python_maximum_signature_line_length = 68
 python_use_unqualified_type_names = True
+toc_object_entries = False
 viewcode_follow_imported_members = False
 
-exclude_patterns = ["_build", "_generated", "examples", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "_generated", "_inv", "examples", "Thumbs.db", ".DS_Store"]
 linkcheck_ignore = [
     r"^https://discord\.gg/",
     r"^https://img\.shields\.io/",
@@ -62,6 +88,17 @@ html_css_files = ["custom.css", "syntax-highlighting.css"]
 html_favicon = "_static/favicon.svg"
 html_show_sourcelink = True
 html_copy_source = True
+
+html_meta = {
+    "description": "Generate AsyncAPI 3.1 documents and packaged documentation for Litestar applications.",
+    "keywords": "litestar, asyncapi, websocket, sse, channels, python, documentation",
+    "author": "Litestar Organization",
+    "og:title": "Litestar AsyncAPI Documentation",
+    "og:type": "website",
+    "og:description": "Generate AsyncAPI 3.1 documents and packaged documentation for Litestar applications.",
+    "og:site_name": "Litestar AsyncAPI",
+    "twitter:card": "summary_large_image",
+}
 
 html_context = {"source_type": "github", "source_user": "cofin", "source_repo": "litestar-asyncapi", "version": release}
 
@@ -139,18 +176,23 @@ html_theme_options = {
             "title": "Reference",
             "children": [
                 {
-                    "title": "API Reference",
-                    "url": "reference",
-                    "summary": "Plugin, configuration, contracts, generator, extractors, and renderers.",
+                    "title": "Reference Overview",
+                    "url": "reference/index",
+                    "summary": "Browse API, specification model, and CLI reference pages.",
+                },
+                {
+                    "title": "Plugin & Configuration",
+                    "url": "reference/plugin",
+                    "summary": "AsyncAPIPlugin, AsyncAPIConfig, AsyncAPIRouteConfig, and DocsConfig.",
                 },
                 {
                     "title": "Specification Models",
-                    "url": "spec-reference",
+                    "url": "reference/spec-core",
                     "summary": "AsyncAPI 3.0 and 3.1 dataclasses, security schemes, and bindings.",
                 },
                 {
                     "title": "CLI Reference",
-                    "url": "cli",
+                    "url": "reference/cli",
                     "summary": "Export commands and options registered on the Litestar CLI.",
                 },
             ],
