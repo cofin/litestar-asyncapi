@@ -40,9 +40,15 @@ for (const route of ['asyncapi/docs', 'v30/asyncapi/docs', 'scalar/docs', 'v30/s
     await expect(page.locator('#asyncapi')).toContainText('example.invalid');
     const visible = await page.locator('#asyncapi').innerText();
     if (route.includes('scalar')) {
-      expect(visible).not.toContain('POSITION_ONE_STRING');
-      expect(visible).not.toContain('<= 0 items');
-      await expect(page.getByRole('note')).toContainText('Scalar currently omits');
+      expect(visible).toContain('Accepts no value.');
+      expect(visible).toContain('0');
+      expect(visible).toContain('POSITION_ONE_STRING');
+      const tupleTrigger = page.getByRole('button', { name: /\[0\]/ }).first();
+      await tupleTrigger.click();
+      await page.getByRole('option', { name: /\[1\]/ }).first().click();
+      await expect(page.locator('#asyncapi')).toContainText('POSITION_TWO_INTEGER');
+      await expect(page.getByRole('note')).toContainText('Scalar displays positional tuples as indexed item variants');
+      await expect(page.getByRole('button', { name: 'Test Request' })).toHaveCount(0);
     } else {
       expect(visible).toContain('POSITION_ONE_STRING');
       expect(visible).toContain('POSITION_TWO_INTEGER');
@@ -58,6 +64,8 @@ for (const route of ['asyncapi/docs', 'v30/asyncapi/docs', 'scalar/docs', 'v30/s
     const document = await (await page.request.get(JSON.parse(config!).schemaUrl)).json();
     expect(await (await fetchedSchema).json()).toEqual(document);
     expect(document.asyncapi).toBe(route.startsWith('v30/') ? '3.0.0' : '3.1.0');
+    expect(Array.isArray(document.channels.events.messages.TupleMessage.payload.properties.pair.items)).toBe(true);
+    expect(document.channels.events.messages.TupleMessage.payload.properties.pair.items).toHaveLength(2);
     expect(document.channels.events.messages.ForbiddenMessage.payload.schema).toBe(false);
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => (window as any).pwned)).toBeUndefined();

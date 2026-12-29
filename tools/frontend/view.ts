@@ -74,3 +74,87 @@ export function reactView(document: Document): Document {
   }
   return view;
 }
+
+const isScalarJsonSchemaFormat = (format: unknown): boolean => {
+  if (typeof format !== 'string') return false;
+  const mediaType = format.split(';')[0]?.trim().toLowerCase() ?? '';
+  return [
+    'application/schema+json',
+    'application/schema+yaml',
+    'application/vnd.aai.asyncapi',
+    'application/vnd.aai.asyncapi+json',
+    'application/vnd.aai.asyncapi+yaml',
+    'application/vnd.oai.openapi',
+    'application/vnd.oai.openapi+json',
+    'application/vnd.oai.openapi+yaml',
+  ].includes(mediaType);
+};
+
+/** Adapt Draft-07 positional tuples for the disposable Scalar view, leaving canonical downloads unchanged. */
+export function scalarView(document: Document): Document {
+  const view = structuredClone(document);
+  const object = (value: any): value is Document => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const labeled = (item: any, label: string): any => {
+    if (item === false) return { title: label, not: {}, description: 'Accepts no value.' };
+    if (item === true) return { title: label, description: 'Accepts any value.' };
+    if (!object(item)) return item;
+    const title = typeof item.title === 'string' && item.title.length > 0 ? `${label} ${item.title}` : label;
+    if (typeof item.$ref === 'string') return { allOf: [item], title };
+    return { ...item, title };
+  };
+  function schema(value: any, envelope = false): any {
+    if (!object(value)) return value;
+    if (envelope && Object.hasOwn(value, 'schemaFormat') && Object.hasOwn(value, 'schema')) {
+      if (isScalarJsonSchemaFormat(value.schemaFormat)) value.schema = schema(value.schema);
+      return value;
+    }
+    for (const key of schemaMaps) if (object(value[key])) {
+      for (const name of Object.keys(value[key])) value[key][name] = schema(value[key][name]);
+    }
+    for (const key of schemaSingles) if (Object.hasOwn(value, key)) value[key] = schema(value[key]);
+    for (const key of schemaArrays) if (Array.isArray(value[key])) value[key] = value[key].map((item: any) => schema(item));
+    if (Array.isArray(value.items)) {
+      const tupleItems = value.items.map((item: any, index: number) => labeled(schema(item), `[${index}]`));
+      if (object(value.additionalItems)) {
+        tupleItems.push(labeled(schema(value.additionalItems), '[...]'));
+        delete value.additionalItems;
+      } else if (value.additionalItems === true) {
+        tupleItems.push({ title: '[...] Additional items', description: 'Accepts any additional value.' });
+        delete value.additionalItems;
+      } else if (value.additionalItems === false) {
+        delete value.additionalItems;
+      }
+      if (tupleItems.length === 0) delete value.items;
+      else if (tupleItems.length === 1) value.items = tupleItems[0];
+      else value.items = { anyOf: tupleItems };
+    } else if (Object.hasOwn(value, 'items')) {
+      value.items = schema(value.items);
+    }
+    if (object(value.dependencies)) for (const name of Object.keys(value.dependencies)) {
+      if (!Array.isArray(value.dependencies[name])) value.dependencies[name] = schema(value.dependencies[name]);
+    }
+    return value;
+  }
+  function message(value: any) {
+    if (!object(value)) return;
+    for (const key of ['payload', 'headers']) if (Object.hasOwn(value, key)) value[key] = schema(value[key], true);
+    if (Array.isArray(value.traits)) value.traits.forEach((item: any) => message(item));
+  }
+  function binding(value: any) {
+    if (!object(value?.ws)) return;
+    for (const key of ['query', 'headers']) if (Object.hasOwn(value.ws, key)) value.ws[key] = schema(value.ws[key]);
+  }
+  function channels(values: any) {
+    if (!object(values)) return;
+    for (const channel of Object.values(values)) if (object(channel)) {
+      for (const value of Object.values(channel.messages || {})) message(value);
+      binding(channel.bindings);
+    }
+  }
+  for (const value of Object.values(view.components?.channelBindings || {})) binding(value);
+  channels(view.channels);
+  channels(view.components?.channels);
+  for (const key of ['messages', 'messageTraits']) for (const value of Object.values(view.components?.[key] || {})) message(value);
+  for (const [name, value] of Object.entries(view.components?.schemas || {})) view.components.schemas[name] = schema(value, true);
+  return view;
+}

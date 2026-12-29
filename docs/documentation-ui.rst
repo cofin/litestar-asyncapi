@@ -30,11 +30,45 @@ Choosing a renderer
 -------------------
 
 The default view is the AsyncAPI React component 3.3.5 (React 19.3.1).
-``DocsConfig(renderer="scalar")`` switches to Scalar 1.89.0, which leaves out
-tuple positions, zero-length bounds, and boolean payload schemas, and says so on
-the page; its agent feature and remote fonts are turned off. Both views read the
-same downloadable document, and the wheel contains their assets, so no CDN or
-Node process is needed at runtime.
+``DocsConfig(renderer="scalar")`` switches to Scalar 1.89.0, which renders
+boolean payload schemas, zero-length bounds, and the ``x-litestar-source`` and
+``x-websocket-mode`` extensions natively. Scalar displays Draft-07 positional
+tuples as indexed item variants instead of fixed-order arrays, and says so on
+the page; its API Client button, agent feature, and remote fonts are turned off
+by default. Both views read the same downloadable document, and the wheel
+contains their assets, so no CDN or Node process is needed at runtime.
+
+Unified OpenAPI and AsyncAPI in Scalar
+--------------------------------------
+
+Pass Scalar's ``sources`` option through ``AsyncAPIUIRenderPlugin(config=...)``
+to browse Litestar's OpenAPI document and AsyncAPI document in one UI:
+
+.. code-block:: python
+
+   from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
+   from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin
+
+   plugin = AsyncAPIPlugin(
+       AsyncAPIConfig(
+           docs=DocsConfig(
+               render_plugins=[
+                   AsyncAPIUIRenderPlugin(
+                       renderer="scalar",
+                       config={
+                           "sources": [
+                               {"title": "HTTP API", "url": "/schema/openapi.json"},
+                               {"title": "AsyncAPI", "url": "/asyncapi/asyncapi.json"},
+                           ]
+                       },
+                   )
+               ]
+           )
+       )
+   )
+
+When ``sources`` is supplied, Scalar fetches each listed document directly
+instead of using the default single-document AsyncAPI view.
 
 Custom renderers
 ----------------
