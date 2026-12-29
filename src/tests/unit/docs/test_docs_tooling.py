@@ -8,6 +8,8 @@ from types import ModuleType
 
 import click
 import pytest
+from docutils import nodes
+from docutils.utils import new_document
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -159,3 +161,52 @@ def test_verify_docs_artifacts_reports_missing_and_oversized_outputs(tmp_path: P
     errors = verify_docs_artifacts.verify(site)
     assert any("bytes (limit" in err for err in errors)
     assert any("local TOC items (limit" in err for err in errors)
+
+
+def test_llms_txt_unescapes_docutils_null_sentinel() -> None:
+    """Inline Docutils Text nodes render via astext() without leaking NUL escape markers."""
+    generator = llms_txt.SphinxLlmsGenerator()
+    doc = new_document("test")
+    para = nodes.paragraph()
+    para += nodes.literal("", "typing.Literal")
+    para += nodes.Text("\x00 ['off', 'auto']")
+    doc += para
+
+    rendered = generator.render_doctree(doc)
+    assert "\x00" not in rendered
+    assert "`typing.Literal`['off', 'auto']" in rendered
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "payload"),
+    [
+        ("llms.txt", b"# Litestar AsyncAPI\n\x00"),
+        ("llms-full.txt", b"AsyncAPIPlugin AsyncAPIConfig litestar asyncapi export\x00"),
+        ("index.html", b"<html><body>ok\x00</body></html>"),
+        ("reference/plugin.html", b'<div class="localtoc"><ul><li><a href="#a">a</a></li></ul></div>\x00'),
+    ],
+)
+def test_verify_docs_artifacts_rejects_nul_bytes_in_text_outputs_only(
+    tmp_path: Path, rel_path: str, payload: bytes
+) -> None:
+    """NUL-byte checks fail on llms and HTML text outputs while ignoring binary .inv files."""
+    site = tmp_path / "html"
+    ref_dir = site / "reference"
+    cache_dir = site / ".doctrees" / "__intersphinx_cache__"
+    ref_dir.mkdir(parents=True)
+    cache_dir.mkdir(parents=True)
+    (site / "objects.inv").write_bytes(b"# Sphinx inventory version 2\n\x00binary")
+    (cache_dir / "python.inv").write_bytes(b"# Sphinx inventory version 2\n\x00binary")
+    (site / "llms.txt").write_text("# Litestar AsyncAPI\n", encoding="utf-8")
+    (site / "llms-full.txt").write_text("AsyncAPIPlugin AsyncAPIConfig litestar asyncapi export\n", encoding="utf-8")
+    (site / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+    for src, target in verify_docs_artifacts.LEGACY_REDIRECTS.items():
+        (site / src).write_text(f'<a href="{target}">{target}</a>', encoding="utf-8")
+    (ref_dir / "plugin.html").write_text(
+        '<div class="localtoc"><ul><li><a href="#a">a</a></li></ul></div><p>Clean</p>', encoding="utf-8"
+    )
+    assert verify_docs_artifacts.verify(site) == []
+
+    (site / rel_path).write_bytes(payload)
+    errors = verify_docs_artifacts.verify(site)
+    assert f"{rel_path} contains a NUL byte" in errors
