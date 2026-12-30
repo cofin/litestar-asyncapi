@@ -8,13 +8,15 @@ from types import ModuleType
 
 import click
 import pytest
-from docutils import nodes
-from docutils.utils import new_document
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 if not ((REPO_ROOT / "tools" / "docs").is_dir() and (REPO_ROOT / "docs" / "conf.py").is_file()):
     pytest.skip("documentation tooling is only available in a source checkout", allow_module_level=True)
+
+nodes = pytest.importorskip("docutils.nodes")
+docutils_utils = pytest.importorskip("docutils.utils")
+pytest.importorskip("sphinx")
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -166,7 +168,7 @@ def test_verify_docs_artifacts_reports_missing_and_oversized_outputs(tmp_path: P
 def test_llms_txt_unescapes_docutils_null_sentinel() -> None:
     """Inline Docutils Text nodes render via astext() without leaking NUL escape markers."""
     generator = llms_txt.SphinxLlmsGenerator()
-    doc = new_document("test")
+    doc = docutils_utils.new_document("test")
     para = nodes.paragraph()
     para += nodes.literal("", "typing.Literal")
     para += nodes.Text("\x00 ['off', 'auto']")
