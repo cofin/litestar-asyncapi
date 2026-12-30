@@ -48,7 +48,10 @@ def verify(site_dir: Path) -> list[str]:
         if not path.is_file():
             errors.append(f"Missing {filename} in built documentation")
             continue
-        text = path.read_text(encoding="utf-8")
+        raw = path.read_bytes()
+        if b"\x00" in raw:
+            errors.append(f"{filename} contains a NUL byte")
+        text = raw.decode("utf-8")
         if not text.strip():
             errors.append(f"{filename} is empty")
             continue
@@ -70,6 +73,12 @@ def verify(site_dir: Path) -> list[str]:
         body = redirect_file.read_text(encoding="utf-8")
         if target_href not in body:
             errors.append(f"Legacy redirect stub {source_name} does not reference {target_href}")
+
+    errors.extend(
+        f"{html_file.relative_to(site_dir).as_posix()} contains a NUL byte"
+        for html_file in sorted(site_dir.rglob("*.html"))
+        if b"\x00" in html_file.read_bytes()
+    )
 
     reference_dir = site_dir / "reference"
     reference_pages = sorted(reference_dir.glob("*.html")) if reference_dir.is_dir() else []
