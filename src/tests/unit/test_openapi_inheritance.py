@@ -25,6 +25,7 @@ from litestar.security.jwt import JWTAuth
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, ChannelDefinition
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
+from litestar_asyncapi.asyncapi.openapi import inherited_security_schemes
 from litestar_asyncapi.spec import Components as AsyncAPIComponents
 from litestar_asyncapi.spec import Contact as AsyncAPIContact
 from litestar_asyncapi.spec import SecurityScheme as AsyncAPISecurityScheme
@@ -50,7 +51,7 @@ def test_unset_metadata_is_inherited_from_openapi() -> None:
     plugin = AsyncAPIPlugin()
     app = Litestar(openapi_config=openapi_config(), plugins=[plugin])
 
-    info = plugin.get_asyncapi_schema(app)["info"]
+    info = plugin.get_asyncapi_document(app)["info"]
 
     assert info == {
         "title": "Orders API",
@@ -69,7 +70,7 @@ def test_explicit_metadata_wins_over_openapi() -> None:
         title="Events", version="9.0.0", description="Realtime", contact=AsyncAPIContact(name="Realtime team")
     )
 
-    info = AsyncAPIGenerator(app, config).build_schema()["info"]
+    info = AsyncAPIGenerator(app, config).build_document()["info"]
 
     assert info["title"] == "Events"
     assert info["version"] == "9.0.0"
@@ -81,13 +82,13 @@ def test_explicit_metadata_wins_over_openapi() -> None:
 def test_inheritance_can_be_disabled() -> None:
     app = Litestar(openapi_config=openapi_config())
 
-    info = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi=False)).build_schema()["info"]
+    info = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi=False)).build_document()["info"]
 
     assert info == {"title": "AsyncAPI", "version": "1.0.0"}
 
 
 def test_default_openapi_title_is_inherited() -> None:
-    info = AsyncAPIGenerator(Litestar(), AsyncAPIConfig()).build_schema()["info"]
+    info = AsyncAPIGenerator(Litestar(), AsyncAPIConfig()).build_document()["info"]
 
     assert info == {"title": "Litestar API", "version": "1.0.0"}
 
@@ -95,7 +96,10 @@ def test_default_openapi_title_is_inherited() -> None:
 def test_missing_openapi_config_falls_back_to_defaults() -> None:
     app = Litestar(openapi_config=None)
 
-    assert AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()["info"] == {"title": "AsyncAPI", "version": "1.0.0"}
+    assert AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()["info"] == {
+        "title": "AsyncAPI",
+        "version": "1.0.0",
+    }
 
 
 def test_openapi_config_is_read_at_build_time_and_not_mutated() -> None:
@@ -106,13 +110,13 @@ def test_openapi_config_is_read_at_build_time_and_not_mutated() -> None:
     fields = ("components", "security", "servers", "tags", "contact", "license", "external_docs")
     before = {name: deepcopy(getattr(app.openapi_config, name)) for name in fields}
 
-    assert plugin.get_asyncapi_schema(app)["info"]["title"] == "Renamed"
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == "Renamed"
     assert {name: getattr(app.openapi_config, name) for name in fields} == before
 
 
 def security_schemes(*schemes: tuple[str, SecurityScheme], **config: object) -> dict[str, object]:
     app = Litestar(openapi_config=openapi_config(components=Components(security_schemes=dict(schemes))))
-    return AsyncAPIGenerator(app, AsyncAPIConfig(**config)).build_schema()["components"].get("securitySchemes", {})
+    return AsyncAPIGenerator(app, AsyncAPIConfig(**config)).build_document()["components"].get("securitySchemes", {})
 
 
 def test_jwt_auth_scheme_is_inherited_as_lowercase_bearer() -> None:
@@ -120,7 +124,7 @@ def test_jwt_auth_scheme_is_inherited_as_lowercase_bearer() -> None:
     plugin = AsyncAPIPlugin()
     app = Litestar(on_app_init=[auth.on_app_init], plugins=[plugin])
 
-    document = plugin.get_asyncapi_schema(app)
+    document = plugin.get_asyncapi_document(app)
 
     assert document["components"]["securitySchemes"] == {
         "BearerToken": {
@@ -227,7 +231,7 @@ def test_list_components_are_merged_without_mutation() -> None:
     second = Components(security_schemes={"key": SecurityScheme(type="apiKey", name="b", security_scheme_in="query")})
     app = Litestar(openapi_config=openapi_config(components=[first, second]))
 
-    schemes = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"]
+    schemes = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()["components"]["securitySchemes"]
 
     assert schemes == {"key": {"type": "httpApiKey", "name": "b", "in": "query"}}
     assert app.openapi_config is not None
@@ -296,7 +300,7 @@ def test_absolute_openapi_servers_become_websocket_servers_when_enabled() -> Non
             ChannelDefinition("news", "news", servers=["broker"]),
         ],
     )
-    document = AsyncAPIGenerator(app, config).build_schema()
+    document = AsyncAPIGenerator(app, config).build_document()
 
     assert document["servers"] == {
         "http": {"host": "api.example.com", "protocol": "https"},
@@ -321,20 +325,20 @@ def test_derived_servers_require_explicit_servers_on_unrelated_channels(servers:
     app = Litestar([], openapi_config=openapi_config(servers=[Server(url="https://api.example.com")]))
     config = AsyncAPIConfig(inherit_openapi_servers=True, channels=[ChannelDefinition("news", "news", servers=servers)])
     with pytest.raises(ImproperlyConfiguredException, match=r"explicit servers.*inherit_openapi_servers"):
-        AsyncAPIGenerator(app, config).build_schema()
+        AsyncAPIGenerator(app, config).build_document()
 
 
 def test_derived_servers_reject_unbound_discovered_channels() -> None:
     app = server_app(Server(url="https://api.example.com"))
     with pytest.raises(ImproperlyConfiguredException, match=r"explicit servers.*inherit_openapi_servers"):
-        AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi_servers=True)).build_schema()
+        AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi_servers=True)).build_document()
 
 
 def test_openapi_servers_are_not_inherited_by_default() -> None:
     app = server_app(Server(url="https://api.example.com"))
 
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
-    disabled = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi=False)).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
+    disabled = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi=False)).build_document()
 
     assert document["servers"] == disabled["servers"] == {}
     assert "servers" not in document["channels"]["/events"]
@@ -346,7 +350,7 @@ def test_openapi_servers_are_not_inherited_by_default() -> None:
 def test_relative_openapi_servers_are_skipped() -> None:
     app = server_app(Server(url="/"), Server(url="/api"), Server(url="ftp://files.example.com"))
 
-    document = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi_servers=True)).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig(inherit_openapi_servers=True)).build_document()
 
     assert document["servers"] == {}
     assert "servers" not in document["channels"]["/events"]
@@ -361,13 +365,13 @@ def test_derived_server_name_collision_raises_naming_both_sources() -> None:
     with pytest.raises(
         ImproperlyConfiguredException, match=r"server 'openapi'.*AsyncAPIConfig\.servers.*OpenAPIConfig\.servers"
     ):
-        AsyncAPIGenerator(app, config).build_schema()
+        AsyncAPIGenerator(app, config).build_document()
 
 
 def test_openapi_components_none_and_incomplete_oauth_flows_warn_once() -> None:
     none_components_app = Litestar(openapi_config=openapi_config(components=None))
     assert (
-        AsyncAPIGenerator(none_components_app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"] == {}
+        AsyncAPIGenerator(none_components_app, AsyncAPIConfig()).build_document()["components"]["securitySchemes"] == {}
     )
 
     list_with_none_app = Litestar(
@@ -382,7 +386,8 @@ def test_openapi_components_none_and_incomplete_oauth_flows_warn_once() -> None:
     )
     assert list_with_none_app.openapi_config is not None
     assert (
-        "key" in AsyncAPIGenerator(list_with_none_app, AsyncAPIConfig()).build_schema()["components"]["securitySchemes"]
+        "key"
+        in AsyncAPIGenerator(list_with_none_app, AsyncAPIConfig()).build_document()["components"]["securitySchemes"]
     )
 
     missing_urls_scheme = SecurityScheme(
@@ -407,3 +412,33 @@ def test_openapi_components_none_and_incomplete_oauth_flows_warn_once() -> None:
         assert security_schemes(("oauth_single", single_broken_flow)) == {}
     assert len(recorded_single) == 1
     assert "tokenUrl" in str(recorded_single[0].message)
+
+
+def test_openapi_document_plugins_contribute_security_schemes(monkeypatch: pytest.MonkeyPatch) -> None:
+    class StubOpenAPIDocumentPlugin:
+        def __init__(self, components: Components | list[Components] | None) -> None:
+            self._components = components
+
+        def get_openapi_components(self) -> Components | list[Components] | None:
+            return self._components
+
+    bearer = SecurityScheme(type="http", scheme="Bearer", bearer_format="JWT")
+    api_key = SecurityScheme(type="apiKey", name="X-API-Key", security_scheme_in="header")
+    doc_plugin = StubOpenAPIDocumentPlugin(Components(security_schemes={"BearerToken": bearer}))
+    empty_plugin = StubOpenAPIDocumentPlugin(None)
+
+    assert inherited_security_schemes(None, plugins=(doc_plugin,)) == {}
+
+    merged = inherited_security_schemes(
+        openapi_config(components=Components(security_schemes={"ApiKey": api_key})), plugins=(empty_plugin, doc_plugin)
+    )
+    assert set(merged) == {"ApiKey", "BearerToken"}
+    assert merged["BearerToken"].scheme == "bearer"
+    assert merged["BearerToken"].bearer_format == "JWT"
+
+    app = Litestar(openapi_config=openapi_config(components=None))
+    monkeypatch.setattr(type(app.plugins), "openapi_document", property(lambda _self: (doc_plugin,)), raising=False)
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
+    assert document["components"]["securitySchemes"] == {
+        "BearerToken": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+    }

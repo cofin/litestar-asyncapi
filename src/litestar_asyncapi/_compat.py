@@ -6,10 +6,11 @@ import operator
 import sys
 from dataclasses import MISSING, dataclass, replace
 from enum import Enum
+from functools import lru_cache
 from inspect import getclosurevars, unwrap
 from random import Random
-from types import SimpleNamespace, UnionType
-from typing import TYPE_CHECKING, Any, ClassVar, Union, cast, get_args, get_origin, get_type_hints
+from types import ModuleType, SimpleNamespace, UnionType
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Union, cast, get_args, get_origin, get_type_hints
 
 import msgspec
 from litestar import Litestar
@@ -56,6 +57,7 @@ __all__ = (
     "channels_plugin_topics",
     "create_schema_creator",
     "declared_schema_examples",
+    "default_app",
     "example_value",
     "finalize_component_schemas",
     "generated_channels_mode",
@@ -69,6 +71,7 @@ __all__ = (
     "is_undefined_default",
     "iter_channels_plugins",
     "kwarg_default",
+    "missing_dependency",
     "normalize_schema",
     "resolve_annotation",
     "schema_creator_for_mode",
@@ -80,22 +83,26 @@ __all__ = (
     "websocket_signature",
 )
 
-IS_LITESTAR_V2: bool = hasattr(BaseRouteHandler, "ownership_layers")
-_SCHEMA_CREATOR_PARAMS: frozenset[str] = frozenset(inspect.signature(SchemaCreator.__init__).parameters)
-_HAS_PROCESS_SCHEMA_RESULT: bool = hasattr(SchemaCreator, "process_schema_result")
-_HAS_APPLY_USE_SITE_METADATA: bool = hasattr(SchemaCreator, "_apply_use_site_metadata")
-_JSON_SCHEMA_SUBSCHEMA_MAPPINGS: tuple[tuple[str, str], ...] = (
+IS_LITESTAR_V2: Final[bool] = hasattr(BaseRouteHandler, "ownership_layers")
+_v2_module: ModuleType | None = None
+if IS_LITESTAR_V2:
+    from litestar_asyncapi import _v2 as _v2_module
+
+_SCHEMA_CREATOR_PARAMS: Final[frozenset[str]] = frozenset(inspect.signature(SchemaCreator.__init__).parameters)
+_HAS_PROCESS_SCHEMA_RESULT: Final[bool] = hasattr(SchemaCreator, "process_schema_result")
+_HAS_APPLY_USE_SITE_METADATA: Final[bool] = hasattr(SchemaCreator, "_apply_use_site_metadata")
+_JSON_SCHEMA_SUBSCHEMA_MAPPINGS: Final[tuple[tuple[str, str], ...]] = (
     ("properties", "properties"),
     ("patternProperties", "pattern_properties"),
     ("dependentSchemas", "dependent_schemas"),
 )
-_JSON_SCHEMA_SUBSCHEMA_SEQUENCES: tuple[tuple[str, str], ...] = (
+_JSON_SCHEMA_SUBSCHEMA_SEQUENCES: Final[tuple[tuple[str, str], ...]] = (
     ("allOf", "all_of"),
     ("anyOf", "any_of"),
     ("oneOf", "one_of"),
     ("prefixItems", "prefix_items"),
 )
-_JSON_SCHEMA_SUBSCHEMA_FIELDS: tuple[tuple[str, str], ...] = (
+_JSON_SCHEMA_SUBSCHEMA_FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("items", "items"),
     ("additionalProperties", "additional_properties"),
     ("contains", "contains"),
@@ -110,12 +117,33 @@ _JSON_SCHEMA_SUBSCHEMA_FIELDS: tuple[tuple[str, str], ...] = (
 )
 
 
+class _AsyncAPIMissingDependencyException(MissingDependencyException):
+    """Missing optional dependency exception pointing at ``litestar-asyncapi`` extras."""
+
+    def __init__(self, package: str, *, extra: str) -> None:
+        detail = (
+            f"Package {package!r} is not installed but required. You can install it by running "
+            f"`pip install 'litestar-asyncapi[{extra}]'` to install litestar-asyncapi with the required extra "
+            f"or 'pip install {package}' to install the package separately"
+        )
+        super(MissingDependencyException, self).__init__(detail)
+
+
+def missing_dependency(package: str, *, extra: str) -> MissingDependencyException:
+    """Return a ``MissingDependencyException`` pointing at the matching ``litestar-asyncapi`` extra."""
+    return _AsyncAPIMissingDependencyException(package, extra=extra)
+
+
+@lru_cache(maxsize=1)
+def default_app() -> Litestar:
+    """Return a shared empty ``Litestar`` instance for standalone schema and example helpers."""
+    return Litestar([])
+
+
 def should_include_handler(handler: Any) -> bool:
     """Return whether a route handler should appear in the AsyncAPI document."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.should_include_handler(handler)
+    if _v2_module is not None:
+        return cast("bool", _v2_module.should_include_handler(handler))
     from litestar_asyncapi.config import AsyncAPIRouteConfig
 
     for plugin_config in getattr(handler, "plugin_configs", ()):
@@ -134,10 +162,8 @@ def handler_path_parameters(
     handler: Any, path_parameters: "dict[str, PathParameterDefinition]"
 ) -> dict[str, FieldDefinition]:
     """Return resolved path parameter field definitions for a route handler."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.handler_path_parameters(handler, path_parameters)
+    if _v2_module is not None:
+        return cast("dict[str, FieldDefinition]", _v2_module.handler_path_parameters(handler, path_parameters))
     setup = getattr(handler, "_injection_setup", None)
     if setup is None:
         return {}
@@ -150,47 +176,37 @@ def handler_path_parameters(
 
 def kwarg_default(kwarg: Any) -> Any:
     """Return the default value carried on a ``KwargDefinition``, or ``Empty`` on Litestar 3."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.kwarg_default(kwarg)
+    if _v2_module is not None:
+        return _v2_module.kwarg_default(kwarg)
     return Empty
 
 
 def handler_type_encoders(handler: Any) -> Any:
     """Return the resolved type encoders mapping for a route handler."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.handler_type_encoders(handler)
+    if _v2_module is not None:
+        return _v2_module.handler_type_encoders(handler)
     return getattr(handler, "type_encoders", None)
 
 
 def handler_signature_namespace(handler: Any) -> dict[str, Any]:
     """Return the resolved signature namespace mapping for a route handler."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.handler_signature_namespace(handler)
+    if _v2_module is not None:
+        return cast("dict[str, Any]", _v2_module.handler_signature_namespace(handler))
     namespace = getattr(handler, "signature_namespace", None)
     return dict(namespace) if isinstance(namespace, dict) else {}
 
 
 def handler_data_dto(handler: Any) -> type[AbstractDTO[Any]] | None:
     """Return the resolved data DTO for a route handler."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.handler_data_dto(handler)
+    if _v2_module is not None:
+        return cast("type[AbstractDTO[Any]] | None", _v2_module.handler_data_dto(handler))
     return cast("type[AbstractDTO[Any]] | None", getattr(handler, "data_dto", None))
 
 
 def handler_return_dto(handler: Any) -> type[AbstractDTO[Any]] | None:
     """Return the resolved return DTO for a route handler."""
-    if IS_LITESTAR_V2:
-        from litestar_asyncapi import _v2
-
-        return _v2.handler_return_dto(handler)
+    if _v2_module is not None:
+        return cast("type[AbstractDTO[Any]] | None", _v2_module.handler_return_dto(handler))
     return cast("type[AbstractDTO[Any]] | None", getattr(handler, "return_dto", None))
 
 
@@ -670,7 +686,7 @@ def example_value(field: FieldDefinition, *, app: Litestar | None = None) -> Any
         from faker import Faker
     except ImportError as exc:
         package = "faker"
-        raise MissingDependencyException(package, extra="faker") from exc
+        raise missing_dependency(package, extra="examples") from exc
     try:
         from polyfactory.exceptions import MissingDependencyException as PolyfactoryMissingDependencyException
         from polyfactory.factories.base import BaseFactory
@@ -678,7 +694,7 @@ def example_value(field: FieldDefinition, *, app: Litestar | None = None) -> Any
         from polyfactory.field_meta import FieldMeta, Null
     except ImportError as exc:
         package = "polyfactory"
-        raise MissingDependencyException(package, extra="polyfactory") from exc
+        raise missing_dependency(package, extra="examples") from exc
 
     with contextlib.suppress(ImportError, PolyfactoryMissingDependencyException):
         importlib.import_module("polyfactory.factories.attrs_factory")
@@ -842,11 +858,12 @@ class DTOPayload:
 
     def create_schema(self, creator: SchemaCreator) -> Schema | Reference:
         """Delegate transfer-model generation to the registered DTO."""
-        if IS_LITESTAR_V2:
-            from litestar_asyncapi import _v2
-
-            return _v2.create_dto_schema(
-                self.dto, field_definition=self.field, route_handler=self.route_handler, schema_creator=creator
+        if _v2_module is not None:
+            return cast(
+                "Schema | Reference",
+                _v2_module.create_dto_schema(
+                    self.dto, field_definition=self.field, route_handler=self.route_handler, schema_creator=creator
+                ),
             )
         create_openapi_schema = cast("Any", self.dto.create_openapi_schema)
         return cast(

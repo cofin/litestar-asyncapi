@@ -1,14 +1,12 @@
-"""Sphinx extension and CLI for generating llms.txt, llms-full.txt, and legacy HTML redirects."""
+"""Sphinx extension for generating llms.txt, llms-full.txt, and legacy HTML redirects."""
 
-import argparse
 import html
 import inspect
 import re
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 from urllib.parse import urljoin
 
 from docutils import nodes
@@ -18,16 +16,20 @@ from sphinx.environment import BuildEnvironment
 
 __all__ = (
     "DEFAULT_SECTION_GROUPS",
-    "LlmsConfig",
     "LlmsPageEntry",
     "LlmsSectionGroup",
     "SphinxLlmsGenerator",
-    "build_llms_files",
-    "main",
     "on_build_finished",
     "setup",
     "write_legacy_redirects",
 )
+
+_DEFAULT_SITE_TITLE: Final[str] = "Litestar AsyncAPI"
+_DEFAULT_SITE_TAGLINE: Final[str] = (
+    "Generate AsyncAPI 3.1 documents and packaged documentation for Litestar applications."
+)
+_DEFAULT_BASE_URL: Final[str] = "https://cofin.github.io/litestar-asyncapi/"
+_EXCLUDED_DOCS: Final[frozenset[str]] = frozenset({"genindex", "modindex", "py-modindex", "search"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,21 +64,7 @@ class LlmsPageEntry:
     """Rendered Markdown body."""
 
 
-@dataclass(frozen=True, slots=True)
-class LlmsConfig:
-    """Configuration for Sphinx doctree-to-Markdown ``llms.txt`` generation."""
-
-    site_title: str = "Litestar AsyncAPI"
-    """Site title placed in the ``llms.txt`` H1."""
-    site_tagline: str = "Generate AsyncAPI 3.1 documents and packaged documentation for Litestar applications."
-    """One-line site tagline placed under the title."""
-    base_url: str = "https://cofin.github.io/litestar-asyncapi/"
-    """Canonical published base URL."""
-    excluded_docs: frozenset[str] = frozenset({"genindex", "modindex", "py-modindex", "search"})
-    """Generated utility docnames omitted from ``llms.txt``."""
-
-
-DEFAULT_SECTION_GROUPS: tuple[LlmsSectionGroup, ...] = (
+DEFAULT_SECTION_GROUPS: Final[tuple[LlmsSectionGroup, ...]] = (
     LlmsSectionGroup(
         key="overview", title="Overview & Getting Started", prefixes=(), exact_docnames=("index", "getting-started")
     ),
@@ -140,17 +128,26 @@ def write_legacy_redirects(output_dir: Path, redirects: dict[str, str]) -> list[
 class SphinxLlmsGenerator:
     """Resolved Sphinx Docutils doctree-to-Markdown renderer and ``llms.txt`` builder."""
 
-    __slots__ = ("config", "section_groups")
+    __slots__ = ("base_url", "excluded_docs", "section_groups", "site_tagline", "site_title")
 
     def __init__(
-        self, config: LlmsConfig | None = None, section_groups: Sequence[LlmsSectionGroup] = DEFAULT_SECTION_GROUPS
+        self,
+        *,
+        site_title: str = _DEFAULT_SITE_TITLE,
+        site_tagline: str = _DEFAULT_SITE_TAGLINE,
+        base_url: str = _DEFAULT_BASE_URL,
+        excluded_docs: frozenset[str] = _EXCLUDED_DOCS,
+        section_groups: Sequence[LlmsSectionGroup] = DEFAULT_SECTION_GROUPS,
     ) -> None:
-        self.config = config or LlmsConfig()
+        self.site_title = site_title
+        self.site_tagline = site_tagline
+        self.base_url = base_url
+        self.excluded_docs = excluded_docs
         self.section_groups = tuple(section_groups)
 
     def resolve_doc_url(self, docname: str) -> str:
         """Resolve a Sphinx document name to its canonical published HTML URL."""
-        normalized_base = self.config.base_url.rstrip("/") + "/"
+        normalized_base = self.base_url.rstrip("/") + "/"
         if docname == "index":
             return normalized_base
         return urljoin(normalized_base, f"{docname}.html")
@@ -161,7 +158,7 @@ class SphinxLlmsGenerator:
             return ""
         if refuri.startswith(("http://", "https://", "mailto:")):
             return refuri
-        normalized_base = self.config.base_url.rstrip("/") + "/"
+        normalized_base = self.base_url.rstrip("/") + "/"
         if refuri.startswith("#"):
             base_doc_url = self.resolve_doc_url(current_docname or "index")
             return f"{base_doc_url}{refuri}"
@@ -218,7 +215,7 @@ class SphinxLlmsGenerator:
         root_doc = env.config.root_doc or "index"
 
         def visit(docname: str) -> None:
-            if docname in seen or docname in self.config.excluded_docs:
+            if docname in seen or docname in self.excluded_docs:
                 return
             if docname not in env.found_docs:
                 return
@@ -229,7 +226,7 @@ class SphinxLlmsGenerator:
 
         visit(root_doc)
         for remaining in sorted(env.found_docs):
-            if remaining not in seen and remaining not in self.config.excluded_docs:
+            if remaining not in seen and remaining not in self.excluded_docs:
                 seen.add(remaining)
                 ordered.append(remaining)
         return ordered
@@ -251,7 +248,7 @@ class SphinxLlmsGenerator:
                 doctree = env.get_doctree(docname)
             fallback_title = docname.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").title()
             if docname == "index":
-                fallback_title = self.config.site_title
+                fallback_title = self.site_title
             title, summary = self.extract_title_and_summary(doctree, fallback_title)
             markdown = self.render_doctree(doctree, docname=docname)
             if not markdown.startswith("# "):
@@ -271,9 +268,9 @@ class SphinxLlmsGenerator:
     def format_llms_index(self, entries: Sequence[LlmsPageEntry]) -> str:
         """Format the concise ``llms.txt`` navigation index."""
         lines: list[str] = [
-            f"# {self.config.site_title}",
+            f"# {self.site_title}",
             "",
-            f"> {self.config.site_tagline}",
+            f"> {self.site_tagline}",
             "",
             f"Full documentation corpus: {self.resolve_href('llms-full.txt')}",
             "",
@@ -299,11 +296,7 @@ class SphinxLlmsGenerator:
 
     def format_llms_full(self, entries: Sequence[LlmsPageEntry]) -> str:
         """Format the expanded ``llms-full.txt`` Markdown corpus."""
-        chunks: list[str] = [
-            f"# {self.config.site_title} - Complete Documentation",
-            "",
-            f"> {self.config.site_tagline}",
-        ]
+        chunks: list[str] = [f"# {self.site_title} - Complete Documentation", "", f"> {self.site_tagline}"]
         chunks.extend(f"Source: {entry.url}\n\n{entry.markdown}" for entry in entries)
         return "\n\n".join(chunks).strip() + "\n"
 
@@ -321,13 +314,11 @@ class SphinxLlmsGenerator:
     @classmethod
     def from_sphinx_app(cls, app: Sphinx) -> "SphinxLlmsGenerator":
         """Construct a generator configured from a Sphinx application instance."""
-        site_title = getattr(app.config, "html_title", None) or getattr(app.config, "project", "Litestar AsyncAPI")
-        base_url = getattr(app.config, "llms_txt_base_url", "https://cofin.github.io/litestar-asyncapi/")
+        site_title = getattr(app.config, "html_title", None) or getattr(app.config, "project", _DEFAULT_SITE_TITLE)
+        base_url = getattr(app.config, "llms_txt_base_url", _DEFAULT_BASE_URL)
         html_meta = getattr(app.config, "html_meta", {}) or {}
-        tagline = html_meta.get(
-            "description", "Generate AsyncAPI 3.1 documents and packaged documentation for Litestar applications."
-        )
-        return cls(LlmsConfig(site_title=str(site_title), site_tagline=str(tagline), base_url=str(base_url)))
+        tagline = html_meta.get("description", _DEFAULT_SITE_TAGLINE)
+        return cls(site_title=str(site_title), site_tagline=str(tagline), base_url=str(base_url))
 
     @classmethod
     def on_build_finished(cls, app: Sphinx, exception: Exception | None) -> None:
@@ -343,30 +334,6 @@ class SphinxLlmsGenerator:
         redirects = getattr(app.config, "legacy_redirects", {}) or {}
         if builder_name in {"html", "dirhtml"} and redirects:
             write_legacy_redirects(output_dir, dict(redirects))
-
-    @classmethod
-    def build_standalone(cls, docs_dir: Path, output_dir: Path, base_url: str | None = None) -> tuple[Path, Path]:
-        """Run a standalone Sphinx dummy build and emit ``llms.txt`` and ``llms-full.txt``."""
-        docs_path = docs_dir.resolve()
-        out_path = output_dir.resolve()
-        out_path.mkdir(parents=True, exist_ok=True)
-        confoverrides: dict[str, object] = {}
-        if base_url is not None:
-            confoverrides["llms_txt_base_url"] = base_url
-        with tempfile.TemporaryDirectory() as tmp_doctrees:
-            app = Sphinx(
-                srcdir=str(docs_path),
-                confdir=str(docs_path),
-                outdir=str(out_path),
-                doctreedir=tmp_doctrees,
-                buildername="dummy",
-                confoverrides=confoverrides,
-                status=None,
-                warning=None,
-            )
-            app.build(force_all=True)
-            generator = cls.from_sphinx_app(app)
-            return generator.write_llms_files(app, out_path)
 
     def _render_block_children(self, children: Sequence[nodes.Node], *, depth: int, docname: str) -> list[str]:
         blocks: list[str] = []
@@ -713,36 +680,11 @@ def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
     SphinxLlmsGenerator.on_build_finished(app, exception)
 
 
-def build_llms_files(docs_dir: Path, output_dir: Path, *, base_url: str | None = None) -> tuple[Path, Path]:
-    """Build ``llms.txt`` and ``llms-full.txt`` via a standalone Sphinx invocation."""
-    return SphinxLlmsGenerator.build_standalone(docs_dir, output_dir, base_url=base_url)
-
-
 def setup(app: Sphinx) -> dict[str, str | bool]:
     """Register the ``llms_txt`` Sphinx extension and configuration values."""
     if "llms_txt_base_url" not in app.config.values:
-        app.add_config_value("llms_txt_base_url", "https://cofin.github.io/litestar-asyncapi/", "html")
+        app.add_config_value("llms_txt_base_url", _DEFAULT_BASE_URL, "html")
     if "legacy_redirects" not in app.config.values:
         app.add_config_value("legacy_redirects", {}, "html")
     app.connect("build-finished", on_build_finished)
     return {"version": "1.0.0", "parallel_read_safe": True, "parallel_write_safe": True}
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for standalone ``llms.txt`` and ``llms-full.txt`` generation."""
-    parser = argparse.ArgumentParser(
-        prog="python -m tools.docs.llms_txt",
-        description="Generate llms.txt and llms-full.txt from resolved Sphinx doctrees.",
-    )
-    parser.add_argument("--docs-dir", type=Path, default=Path("docs"), help="Sphinx documentation source directory.")
-    parser.add_argument(
-        "--output-dir", type=Path, default=Path("docs/_build/html"), help="Directory for llms.txt and llms-full.txt."
-    )
-    parser.add_argument("--base-url", type=str, default=None, help="Optional override for llms_txt_base_url.")
-    args = parser.parse_args(argv)
-    build_llms_files(args.docs_dir, args.output_dir, base_url=args.base_url)
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

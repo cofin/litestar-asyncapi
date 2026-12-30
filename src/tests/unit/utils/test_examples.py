@@ -12,6 +12,7 @@ import msgspec
 import pytest
 from faker import Faker
 from litestar import Litestar
+from litestar.exceptions import MissingDependencyException
 from litestar.params import KwargDefinition
 from litestar.plugins.pydantic import PydanticPlugin
 from litestar.typing import FieldDefinition
@@ -21,6 +22,7 @@ from pydantic import BaseModel, Field
 from pydantic.fields import PydanticUndefined
 
 from litestar_asyncapi import AsyncAPIConfig
+from litestar_asyncapi._compat import example_value
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.asyncapi.utils.examples import generate_example, normalize_examples
 from litestar_asyncapi.spec import MessageExample
@@ -255,3 +257,12 @@ def test_example_factory_forwards_extra_get_or_create_factory_kwargs(monkeypatch
     )
     assert isinstance(example["value"], int)
     assert seen_kwargs == [{"build_context": {"seen_models": set()}}]
+
+
+@pytest.mark.parametrize("package", ["faker", "polyfactory"])
+def test_missing_examples_dependency_raises_with_examples_extra(monkeypatch: pytest.MonkeyPatch, package: str) -> None:
+    prefix = f"{package}."
+    for name in [package, *(key for key in sys.modules if key.startswith(prefix))]:
+        monkeypatch.setitem(sys.modules, name, None)
+    with pytest.raises(MissingDependencyException, match=rf"{package}.*litestar-asyncapi\[examples\]"):
+        example_value(FieldDefinition.from_annotation(int))

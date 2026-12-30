@@ -135,10 +135,15 @@ Litestar 3 compatibility
   parameters with ``FromPath[T]`` or ``Annotated[T, PathParameter(...)]`` (or
   layer ``parameters=[PathParameter(...)]``). Path parameter metadata is read
   directly from Litestar 3's resolved request parameter definitions.
-- **Optional extras**: Install ``litestar-asyncapi[cli]``,
-  ``litestar-asyncapi[yaml]``, ``litestar-asyncapi[examples]``, or
-  ``litestar-asyncapi[all]`` to install the optional CLI, YAML, and example
-  generation dependencies on both Litestar 2 and Litestar 3.
+- **Document accessor names**: Use ``AsyncAPIPlugin.get_asyncapi_document(app)``,
+  ``AsyncAPIGenerator.build_document()``, and ``AsyncAPIGenerator.last_raw_document``
+  for the generated AsyncAPI document dictionary. ``get_asyncapi_schema``,
+  ``build_schema``, and ``last_raw_schema`` remain available as deprecated aliases
+  emitting ``DeprecationWarning``.
+- **Optional extras**: Install ``litestar-asyncapi[cli]`` (installs ``click``;
+  uses ``rich-click`` automatically when present), ``litestar-asyncapi[yaml]``,
+  ``litestar-asyncapi[examples]``, or ``litestar-asyncapi[all]`` for optional
+  CLI, YAML, and example generation dependencies on both Litestar 2 and Litestar 3.
 
 Before deploying, inspect JSON output and test real application encoders, DTOs,
 security, and message validation. Documentation guards and security

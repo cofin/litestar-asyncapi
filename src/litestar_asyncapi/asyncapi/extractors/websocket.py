@@ -1,10 +1,11 @@
 import warnings
-from dataclasses import fields, replace
+from dataclasses import replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
 from litestar.openapi.spec import Example
 from litestar.params import KwargDefinition
+from litestar.routes.websocket import WebSocketRoute
 from litestar.types import Empty
 
 from litestar_asyncapi._compat import (
@@ -22,8 +23,10 @@ from litestar_asyncapi.asyncapi.datastructures import (
     DiscoveredOperation,
     DiscoverySource,
     MessageDefinition,
-    OperationDefinition,
 )
+from litestar_asyncapi.asyncapi.utils.docstrings import get_handler_docstring
+from litestar_asyncapi.config import AsyncAPIConfig
+from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
 from litestar_asyncapi.spec import OperationAction, Parameter, Reference
 from litestar_asyncapi.spec.bindings import WebSocketChannelBinding
 
@@ -33,13 +36,11 @@ if TYPE_CHECKING:
     from litestar.handlers.websocket_handlers import WebsocketRouteHandler
     from litestar.types.internal_types import PathParameterDefinition
 
-    from litestar_asyncapi import AsyncAPIConfig
-
 
 __all__ = ("extract_websocket_channels",)
 
 
-def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | None" = None) -> list[DiscoveredChannel]:
+def extract_websocket_channels(app: "Litestar", *, config: AsyncAPIConfig | None = None) -> list[DiscoveredChannel]:
     """Extract websocket routes from a Litestar application.
 
     Args:
@@ -49,11 +50,7 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
     Returns:
         A list of discovered channels.
     """
-    from litestar.routes.websocket import WebSocketRoute
-
     if config is None:
-        from litestar_asyncapi import AsyncAPIConfig
-
         config = AsyncAPIConfig()
 
     if not config.include_websocket_routes:
@@ -68,19 +65,21 @@ def extract_websocket_channels(app: "Litestar", *, config: "AsyncAPIConfig | Non
         ):
             continue
 
+        handler_name = websocket_handler_name(route.route_handler)
+        provenance = f"route {route.path_format} handler {handler_name}"
         parameters = _path_parameters_to_parameters(route.path_parameters, handler=route.route_handler)
-        operations = _infer_operations_from_handler(route.route_handler, config=config)
+        operations = _infer_operations_from_handler(route.route_handler, config=config, handler_name=handler_name)
         if not operations:
             continue
         for operation in operations:
-            operation.provenance = f"route {route.path_format} handler {websocket_handler_name(route.route_handler)}"
+            operation.provenance = provenance
             operation.route_handler = route.route_handler
         channels.append(
             DiscoveredChannel(
                 route_identity=route,
                 key=route.path_format,
                 address=route.path_format,
-                provenance=f"route {route.path_format} handler {websocket_handler_name(route.route_handler)}",
+                provenance=provenance,
                 source=DiscoverySource.WEBSOCKET,
                 parameters=parameters or None,
                 bindings={"ws": WebSocketChannelBinding()},
@@ -155,19 +154,17 @@ def _path_parameters_to_parameters(
 
 
 def _infer_operations_from_handler(
-    route_handler: "WebsocketRouteHandler", *, config: "AsyncAPIConfig"
+    route_handler: "WebsocketRouteHandler", *, config: AsyncAPIConfig, handler_name: str
 ) -> list[DiscoveredOperation]:
-    from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
-
     signature = websocket_signature(route_handler)
     if signature is not None:
         receive, send, receive_mode, send_mode = signature
         operations = [
             DiscoveredOperation(
                 action=action,
-                provenance=websocket_handler_name(route_handler),
+                provenance=handler_name,
                 route_handler=route_handler,
-                operation_id=f"{websocket_handler_name(route_handler)}_{action.value}",
+                operation_id=f"{handler_name}_{action.value}",
                 messages=[
                     MessageDefinition(
                         payload=websocket_payload(route_handler, field, sending=action is OperationAction.SEND),
@@ -195,7 +192,8 @@ def _infer_operations_from_handler(
         )
         if any(message.payload is None for operation in operations for message in operation.messages or []):
             warnings.warn(
-                f"AsyncAPI cannot infer the raw WebSocket payload for {sorted(route_handler.paths)!r} handler {websocket_handler_name(route_handler)}; emitting an unconstrained message",
+                f"AsyncAPI cannot infer the raw WebSocket payload for {sorted(route_handler.paths)!r} handler {handler_name}; emitting an unconstrained message",
+                UserWarning,
                 stacklevel=2,
             )
     _apply_handler_metadata(route_handler, operations)
@@ -206,8 +204,6 @@ def _infer_operations_from_handler(
 def _apply_decorator_overrides(
     route_handler: Any, operations: list[DiscoveredOperation], *, replace_placeholders: bool = False
 ) -> list[DiscoveredOperation]:
-    from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
-
     raw_metadata = route_handler.opt.get(ASYNCAPI_OPT_KEY)
     if not isinstance(raw_metadata, AsyncAPIMetadata) or not raw_metadata.operations:
         return operations
@@ -219,10 +215,24 @@ def _apply_decorator_overrides(
         if operation is None:
             operation = DiscoveredOperation(action=action, provenance=str(route_handler), route_handler=route_handler)
             operations.append(operation)
-        for item in fields(OperationDefinition):
-            value = getattr(override, item.name)
-            if item.name != "messages" and value is not None:
-                setattr(operation, item.name, value)
+        if override.operation_id is not None:
+            operation.operation_id = override.operation_id
+        if override.title is not None:
+            operation.title = override.title
+        if override.summary is not None:
+            operation.summary = override.summary
+        if override.description is not None:
+            operation.description = override.description
+        if override.traits is not None:
+            operation.traits = override.traits
+        if override.tags is not None:
+            operation.tags = override.tags
+        if override.security is not None:
+            operation.security = override.security
+        if override.bindings is not None:
+            operation.bindings = override.bindings
+        if override.reply is not None:
+            operation.reply = override.reply
         if override.messages is not None:
             inferred = operation.messages[0] if operation.messages else MessageDefinition()
             operation.messages = [
@@ -288,8 +298,6 @@ def _apply_handler_metadata(route_handler: Any, operations: list[DiscoveredOpera
     The handler ``operation_id`` replaces the inferred id of every operation without a decorator
     ``operation_id`` and is suffixed with the action when the handler documents several operations.
     """
-    from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
-
     summary = _get_handler_string_attribute(route_handler, "summary")
     description = _get_handler_string_attribute(route_handler, "description")
     operation_id = _get_handler_string_attribute(route_handler, "operation_id")
@@ -312,12 +320,10 @@ def _apply_handler_metadata(route_handler: Any, operations: list[DiscoveredOpera
 
 
 def _apply_docstring_descriptions(
-    route_handler: Any, operations: list[DiscoveredOperation], *, config: "AsyncAPIConfig"
+    route_handler: Any, operations: list[DiscoveredOperation], *, config: AsyncAPIConfig
 ) -> None:
     if not config.use_handler_docstrings or not operations:
         return
-
-    from litestar_asyncapi.asyncapi.utils.docstrings import get_handler_docstring
 
     docstring = get_handler_docstring(route_handler)
     if not docstring:

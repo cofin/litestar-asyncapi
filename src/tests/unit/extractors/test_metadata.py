@@ -106,7 +106,7 @@ def test_decorator_added_operation_receives_handler_metadata_and_docstring() -> 
         yield 1
 
     config = AsyncAPIConfig(use_handler_docstrings=True)
-    operations = AsyncAPIGenerator(Litestar([stream]), config).build_schema()["operations"]
+    operations = AsyncAPIGenerator(Litestar([stream]), config).build_document()["operations"]
     assert set(operations) == {"stream_receive", "stream_send"}
     assert all(
         operation["summary"] == "Stream Summary" and operation["description"] == "Stream documentation."
@@ -127,7 +127,7 @@ def test_decorator_metadata_wins_over_handler_metadata() -> None:
         """Raw documentation."""
 
     config = AsyncAPIConfig(use_handler_docstrings=True)
-    operations = AsyncAPIGenerator(Litestar([raw]), config).build_schema()["operations"]
+    operations = AsyncAPIGenerator(Litestar([raw]), config).build_document()["operations"]
     assert set(operations) == {"outbound", "raw_receive"}
     assert operations["outbound"]["summary"] == "Decorator Summary"
     assert operations["outbound"]["description"] == "Raw Description"

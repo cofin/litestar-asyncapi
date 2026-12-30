@@ -75,7 +75,7 @@ def test_empty_trait_lists_preserved_and_unknown_trait_lists_valid_names() -> No
             )
         ]
     )
-    schema = AsyncAPIGenerator(Litestar([]), explicit_empty).build_schema()
+    schema = AsyncAPIGenerator(Litestar([]), explicit_empty).build_document()
     assert schema["operations"]["events_send"]["traits"] == []
     assert schema["channels"]["events"]["messages"]["item"]["traits"] == []
 
@@ -92,7 +92,7 @@ def test_empty_trait_lists_preserved_and_unknown_trait_lists_valid_names() -> No
         ],
     )
     with pytest.raises(ImproperlyConfiguredException, match=r"Unknown operation trait 'missingOp'.*validOp"):
-        AsyncAPIGenerator(Litestar([]), unknown_op).build_schema()
+        AsyncAPIGenerator(Litestar([]), unknown_op).build_document()
 
     unknown_msg = AsyncAPIConfig(
         message_traits={"validMsg": MessageTrait(summary="ok")},
@@ -107,4 +107,4 @@ def test_empty_trait_lists_preserved_and_unknown_trait_lists_valid_names() -> No
         ],
     )
     with pytest.raises(ImproperlyConfiguredException, match=r"Unknown message trait 'missingMsg'.*validMsg"):
-        AsyncAPIGenerator(Litestar([]), unknown_msg).build_schema()
+        AsyncAPIGenerator(Litestar([]), unknown_msg).build_document()

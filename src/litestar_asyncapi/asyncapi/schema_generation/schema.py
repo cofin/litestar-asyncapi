@@ -1,5 +1,4 @@
-from functools import lru_cache
-from typing import Any, Literal, get_origin
+from typing import Any, Final, Literal, get_origin
 from urllib.parse import unquote
 
 from litestar import Litestar
@@ -10,6 +9,7 @@ from litestar_asyncapi._compat import (
     DTOPayload,
     create_schema_creator,
     declared_schema_examples,
+    default_app,
     finalize_component_schemas,
     normalize_schema,
     resolve_annotation,
@@ -20,7 +20,7 @@ from litestar_asyncapi.spec import MultiFormatSchema
 
 __all__ = ("AsyncAPISchemaGenerator",)
 
-_COMPONENT_PREFIX = "#/components/schemas/"
+_COMPONENT_PREFIX: Final[str] = "#/components/schemas/"
 
 
 def _describe(type_or_field: Any) -> str:
@@ -64,18 +64,13 @@ def _component_references(value: Any) -> set[str]:
     return names.union(*(_component_references(item) for item in value.values()))
 
 
-@lru_cache(maxsize=1)
-def _default_app() -> Litestar:
-    return Litestar([])
-
-
 class AsyncAPISchemaGenerator:
     """Generate AsyncAPI schemas through a fresh native Litestar schema registry."""
 
     __slots__ = ("_app", "_creator", "_outputs")
 
     def __init__(self, app: Litestar | None = None) -> None:
-        self._app = app if app is not None else _default_app()
+        self._app = app if app is not None else default_app()
         self._creator = create_schema_creator(self._app)
         self._outputs: list[tuple[Any, dict[str, Any], str]] = []
 

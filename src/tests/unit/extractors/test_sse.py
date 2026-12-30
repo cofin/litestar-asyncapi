@@ -30,7 +30,7 @@ def test_server_sent_event_operation_metadata_comes_from_decorators() -> None:
     async def prices() -> ServerSentEvent:
         return ServerSentEvent(_lines())
 
-    document = AsyncAPIGenerator(Litestar([prices]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([prices]), AsyncAPIConfig()).build_document()
     assert document["operations"]["streamPrices"]["summary"] == "Price stream"
 
 
@@ -41,7 +41,7 @@ def test_server_sent_event_route_rejects_receive_declarations() -> None:
         return ServerSentEvent(_lines())
 
     with pytest.raises(ImproperlyConfiguredException, match=r"Server-Sent Event route /upload .* only send"):
-        AsyncAPIGenerator(Litestar([upload]), AsyncAPIConfig()).build_schema()
+        AsyncAPIGenerator(Litestar([upload]), AsyncAPIConfig()).build_document()
 
 
 def test_sse_suffix_only_applies_when_matching_websocket_channel_is_emitted() -> None:
@@ -70,5 +70,5 @@ def test_sse_suffix_only_applies_when_matching_websocket_channel_is_emitted() ->
         return ServerSentEvent(_lines())
 
     app = Litestar([excluded_ws, excluded_sse, raw_ws, raw_sse, active_ws, active_sse])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     assert set(document["channels"]) == {"/excluded", "/raw", "/active", "/active:sse"}

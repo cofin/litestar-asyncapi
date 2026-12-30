@@ -5,12 +5,17 @@ import msgspec.json
 from litestar import Litestar
 from litestar.exceptions import MissingDependencyException
 
+from litestar_asyncapi._compat import missing_dependency
 from litestar_asyncapi.asyncapi.serialization import encode_document_yaml
 
 try:
     import rich_click as click
 except ImportError:
-    import click  # type: ignore[no-redef]
+    try:
+        import click  # type: ignore[no-redef]
+    except ImportError as exc:
+        package = "click"
+        raise missing_dependency(package, extra="cli") from exc
 
 if TYPE_CHECKING:
     from litestar_asyncapi.plugins import AsyncAPIPlugin
@@ -44,7 +49,7 @@ def register_commands(cli: click.Group, plugin: "AsyncAPIPlugin") -> None:
         """Write the canonical application document to a file or stdout."""
         try:
             content = (
-                encode_document_yaml(plugin.get_asyncapi_schema(app))
+                encode_document_yaml(plugin.get_asyncapi_document(app))
                 if format_ == "yaml"
                 else msgspec.json.format(plugin.get_asyncapi_json(app), indent=2).decode("utf-8") + "\n"
             )

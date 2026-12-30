@@ -1,5 +1,6 @@
+import warnings
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from litestar import Request
 from litestar.channels import ChannelsPlugin
@@ -22,8 +23,9 @@ from litestar_asyncapi._compat import (
     handler_type_encoders,
 )
 from litestar_asyncapi.asyncapi.serialization import normalize_json_document
-from litestar_asyncapi.config import AsyncAPIRouteConfig
+from litestar_asyncapi.config import AsyncAPIConfig, AsyncAPIRouteConfig
 from litestar_asyncapi.docs import asset_directory, renderer_name
+from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
 
 if TYPE_CHECKING:
     from click import Group
@@ -31,13 +33,12 @@ if TYPE_CHECKING:
     from litestar.config.app import AppConfig
     from litestar.handlers import HTTPRouteHandler
 
-    from litestar_asyncapi.config import AsyncAPIConfig
-    from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
+    from litestar_asyncapi.plugins.renderers import AsyncAPIRenderPlugin
     from litestar_asyncapi.spec import AsyncAPI
 
 __all__ = ("AsyncAPIPlugin",)
 
-_NOT_FOUND_HTML = b"""
+_NOT_FOUND_HTML: Final[bytes] = b"""
     <!DOCTYPE html>
     <html>
         <head>
@@ -58,7 +59,7 @@ def _handle_docs_root_not_found() -> Response[bytes]:
 
 
 def _handle_docs_path_not_found(path: FromPath[str]) -> Response[bytes]:
-    """Return an HTML 404 or raise ``NotFoundException`` for missing schema extensions."""
+    """Return an HTML 404 or raise ``NotFoundException`` for missing document extensions."""
     if path.endswith((".json", ".yaml", ".yml")):
         raise NotFoundException
 
@@ -74,20 +75,18 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         config: Plugin configuration; defaults to ``AsyncAPIConfig()``.
     """
 
-    __slots__ = ("_app", "_cached_asyncapi", "_cached_json", "_cached_schema", "_channels_topics", "_config")
+    __slots__ = ("_app", "_cached_asyncapi", "_cached_document", "_cached_json", "_channels_topics", "_config")
 
-    def __init__(self, config: "AsyncAPIConfig | None" = None) -> None:
-        from litestar_asyncapi.config import AsyncAPIConfig
-
+    def __init__(self, config: AsyncAPIConfig | None = None) -> None:
         self._config = config or AsyncAPIConfig()
         self._app: Litestar | None = None
         self._cached_json: bytes | None = None
         self._cached_asyncapi: AsyncAPI | None = None
-        self._cached_schema: dict[str, Any] | None = None
+        self._cached_document: dict[str, Any] | None = None
         self._channels_topics: tuple[tuple[ChannelsPlugin, ChannelsPluginTopics], ...] = ()
 
     @property
-    def config(self) -> "AsyncAPIConfig":
+    def config(self) -> AsyncAPIConfig:
         """Return the plugin configuration.
 
         Returns:
@@ -95,10 +94,15 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         """
         return self._config
 
+    @property
+    def channels_topics(self) -> tuple[tuple[ChannelsPlugin, ChannelsPluginTopics], ...]:
+        """Return the init-time snapshot of configured ``ChannelsPlugin`` topics."""
+        return self._channels_topics
+
     def clear_cache(self) -> None:
         """Clear generated values while retaining ownership of the bound application."""
         self._cached_asyncapi = None
-        self._cached_schema = None
+        self._cached_document = None
         self._cached_json = None
 
     def receive_route(self, route: Any) -> None:
@@ -117,39 +121,52 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         if (
             self.config.use_cache
             and self._cached_asyncapi is not None
-            and self._cached_schema is not None
+            and self._cached_document is not None
             and self._cached_json is not None
         ):
-            return self._cached_asyncapi, self._cached_schema, self._cached_json
+            return self._cached_asyncapi, self._cached_document, self._cached_json
 
         from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 
         generator = AsyncAPIGenerator(app=app, config=self.config)
         document = generator.build_asyncapi()
-        cached_raw = getattr(generator, "last_raw_schema", None)
-        raw_schema = cached_raw if cached_raw is not None else document.to_schema()
+        cached_raw = getattr(generator, "last_raw_document", None)
+        raw_document = cached_raw if cached_raw is not None else document.to_schema()
         if self.config.use_cache:
             document = deepcopy(document)
-        encoded, schema = normalize_json_document(raw_schema, app.type_encoders)
+        encoded, normalized = normalize_json_document(raw_document, app.type_encoders)
         if self.config.use_cache:
-            self._cached_asyncapi, self._cached_schema, self._cached_json = document, schema, encoded
-        return document, schema, encoded
+            self._cached_asyncapi, self._cached_document, self._cached_json = document, normalized, encoded
+        return document, normalized, encoded
 
     def get_asyncapi(self, app: "Litestar") -> "AsyncAPI":
         """Return a defensive copy of the application document."""
         return deepcopy(self._get_document(app)[0])
 
-    def get_asyncapi_schema(self, app: "Litestar") -> dict[str, Any]:
+    def get_asyncapi_document(self, app: "Litestar") -> dict[str, Any]:
         """Return a defensive copy of the canonical JSON-compatible document."""
-        schema = self._get_document(app)[1]
-        return deepcopy(schema) if self.config.use_cache else schema
+        document = self._get_document(app)[1]
+        return deepcopy(document) if self.config.use_cache else document
+
+    def get_asyncapi_schema(self, app: "Litestar") -> dict[str, Any]:
+        """Return a defensive copy of the canonical JSON-compatible document.
+
+        .. deprecated:: 0.5.0
+            Use :meth:`get_asyncapi_document` instead.
+        """
+        warnings.warn(
+            "AsyncAPIPlugin.get_asyncapi_schema() is deprecated; use get_asyncapi_document() instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.get_asyncapi_document(app)
 
     def get_asyncapi_json(self, app: "Litestar") -> bytes:
         """Return immutable canonical JSON bytes for the bound application."""
         return self._get_document(app)[2]
 
     def create_docs_router(self) -> Router:
-        """Create a router for serving AsyncAPI documentation and schema files.
+        """Create a router for serving AsyncAPI documentation and document files.
 
         Returns:
             A Litestar router that serves all configured render plugin paths.
@@ -172,8 +189,6 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         router.register(create_static_files_router("/assets", directories=[asset_directory()], name=names["assets"]))
 
         def create_handler(plugin: "AsyncAPIRenderPlugin") -> "HTTPRouteHandler":
-            from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
-
             paths = list(plugin.paths)
 
             @get(
@@ -191,7 +206,7 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
                     return self.get_asyncapi_json(request.app)
                 if type(plugin) is AsyncAPIUIRenderPlugin:
                     return plugin.render(request, self._get_document(request.app)[1])
-                return plugin.render(request, self.get_asyncapi_schema(request.app))
+                return plugin.render(request, self.get_asyncapi_document(request.app))
 
             return _handler
 

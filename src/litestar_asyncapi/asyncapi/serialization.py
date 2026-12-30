@@ -3,8 +3,9 @@
 import importlib
 from typing import TYPE_CHECKING, Any, cast
 
-from litestar.exceptions import MissingDependencyException
 from litestar.serialization import decode_json, encode_json, get_serializer
+
+from litestar_asyncapi._compat import missing_dependency
 
 if TYPE_CHECKING:
     from litestar.types import TypeEncodersMap
@@ -28,8 +29,8 @@ def normalize_json_value(value: Any, type_encoders: "TypeEncodersMap | None" = N
     return decode_json(encode_document_json(value, type_encoders))
 
 
-def encode_document_yaml(schema: dict[str, Any]) -> str:
-    """Dump a JSON-native schema dict to sorted UTF-8 YAML, importing pyyaml lazily.
+def encode_document_yaml(document: dict[str, Any]) -> str:
+    """Dump a JSON-native document dict to sorted UTF-8 YAML, importing pyyaml lazily.
 
     Raises:
         MissingDependencyException: When ``pyyaml`` is not installed.
@@ -38,5 +39,5 @@ def encode_document_yaml(schema: dict[str, Any]) -> str:
         yaml_module = importlib.import_module("yaml")
     except ImportError as exc:
         package = "pyyaml"
-        raise MissingDependencyException(package, extra="yaml") from exc
-    return cast("str", yaml_module.safe_dump(schema, sort_keys=True, allow_unicode=True))
+        raise missing_dependency(package, extra="yaml") from exc
+    return cast("str", yaml_module.safe_dump(document, sort_keys=True, allow_unicode=True))

@@ -44,7 +44,7 @@ def test_explicit_message_examples_normalize_only_at_assembly() -> None:
     config = AsyncAPIConfig(
         channels=[ChannelDefinition("events", "events", [OperationDefinition(action="send", messages=[definition])])]
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     message = next(iter(document["channels"]["events"]["messages"].values()))
     assert message["examples"] == [{"name": "empty", "payload": None, "headers": {"id": "1"}}]
     assert definition.examples[0] is example
@@ -100,7 +100,7 @@ def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() ->
     assert channels[0].source is DiscoverySource.CONFIG
     assert "channels[0]" in channels[0].provenance
     assert "operations[0]" in channels[0].operations[0].provenance
-    document = AsyncAPIGenerator(app, config).build_schema()
+    document = AsyncAPIGenerator(app, config).build_document()
     assert document["operations"]["published"]["action"] == OperationAction.SEND
     assert document["operations"]["published"]["security"] == [{"type": "userPassword"}]
     assert document["operations"]["published"]["reply"]["channel"] == {"$ref": "#/channels/other"}
@@ -112,7 +112,7 @@ def test_explicit_contracts_preserve_metadata_and_replace_only_matching_key() ->
 def test_explicit_channel_conflicts_identify_both_sources() -> None:
     config = AsyncAPIConfig(channels=[ChannelDefinition("same", "one"), ChannelDefinition("same", "two")])
     with pytest.raises(ImproperlyConfiguredException, match=r"channels\[0\].*channels\[1\]"):
-        AsyncAPIGenerator(Litestar([]), config).build_schema()
+        AsyncAPIGenerator(Litestar([]), config).build_document()
 
 
 def test_layered_native_handler_options_supply_typed_definitions() -> None:

@@ -6,7 +6,7 @@ asks Litestar to build the OpenAPI schema.
 """
 
 import warnings
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit
 
 from litestar.openapi.spec import Contact as OpenAPIContact
@@ -27,6 +27,8 @@ from litestar_asyncapi.spec import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from litestar.openapi import OpenAPIConfig
 
     from litestar_asyncapi.config import AsyncAPIConfig
@@ -39,14 +41,21 @@ __all__ = (
     "inherited_servers",
 )
 
-OPENAPI_SOURCE = "OpenAPIConfig.components (inherited)"
+OPENAPI_SOURCE: Final[str] = "OpenAPIConfig.components (inherited)"
 """Source named in errors about inherited components."""
-OPENAPI_SERVERS_SOURCE = "OpenAPIConfig.servers (inherited)"
+OPENAPI_SERVERS_SOURCE: Final[str] = "OpenAPIConfig.servers (inherited)"
 """Source named in errors about inherited servers."""
-WEBSOCKET_PROTOCOLS = {"http": "ws", "https": "wss"}
+WEBSOCKET_PROTOCOLS: Final[dict[str, str]] = {"http": "ws", "https": "wss"}
 
-DEFAULT_TITLE = "AsyncAPI"
-DEFAULT_VERSION = "1.0.0"
+DEFAULT_TITLE: Final[str] = "AsyncAPI"
+DEFAULT_VERSION: Final[str] = "1.0.0"
+
+_OAUTH_FLOW_SPECS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
+    ("implicit", "implicit", ("authorizationUrl",)),
+    ("password", "password", ("tokenUrl",)),
+    ("client_credentials", "clientCredentials", ("tokenUrl",)),
+    ("authorization_code", "authorizationCode", ("authorizationUrl", "tokenUrl")),
+)
 
 
 def inherited_info(config: "AsyncAPIConfig", openapi: "OpenAPIConfig | None") -> Info:
@@ -100,12 +109,15 @@ def _external_docs(value: OpenAPIExternalDocumentation | None) -> ExternalDocume
     return ExternalDocumentation(url=value.url, description=value.description) if value is not None else None
 
 
-def inherited_security_schemes(openapi: "OpenAPIConfig | None") -> dict[str, SecurityScheme]:
+def inherited_security_schemes(
+    openapi: "OpenAPIConfig | None", *, plugins: "Sequence[Any]" = ()
+) -> dict[str, SecurityScheme]:
     """Return the OpenAPI security scheme definitions converted to AsyncAPI.
 
-    A ``components`` list is merged in order, later entries winning, without changing the config.
-    Security requirements are not converted. A scheme or OAuth flow that AsyncAPI cannot express
-    is skipped with a ``UserWarning``:
+    Reads schemes from ``openapi.components`` (a single ``Components`` or list merged in order) and
+    from any ``OpenAPIDocumentPlugin`` instances providing ``get_openapi_components()`` without
+    mutating the config or invoking Litestar's OpenAPI generator. Security requirements are not
+    converted. A scheme or OAuth flow that AsyncAPI cannot express is skipped with a ``UserWarning``:
 
     - ``http`` keeps its scheme in lowercase; bearer schemes keep ``bearerFormat`` and drop ``name``.
     - ``apiKey`` in a header, query or cookie becomes ``httpApiKey``.
@@ -114,13 +126,20 @@ def inherited_security_schemes(openapi: "OpenAPIConfig | None") -> dict[str, Sec
 
     Args:
         openapi: The application's OpenAPI configuration, or ``None``.
+        plugins: Optional ``OpenAPIDocumentPlugin`` instances registered on the application.
 
     Returns:
         Converted schemes keyed by their OpenAPI name.
     """
-    if openapi is None or openapi.components is None:
+    if openapi is None:
         return {}
-    components = openapi.components if isinstance(openapi.components, list) else [openapi.components]
+    components: list[Any] = []
+    if openapi.components is not None:
+        components.extend(openapi.components if isinstance(openapi.components, list) else [openapi.components])
+    for plugin in plugins:
+        getter = getattr(plugin, "get_openapi_components", None)
+        if callable(getter) and (contributed := getter()) is not None:
+            components.extend(contributed if isinstance(contributed, list) else [contributed])
     schemes: dict[str, Any] = {}
     for component in components:
         if component is not None:
@@ -163,13 +182,7 @@ def _security_scheme_fields(name: str, scheme: OpenAPISecurityScheme) -> tuple[d
 def _oauth_flows(name: str, flows: OAuthFlows) -> tuple[dict[str, Any], bool]:
     converted: dict[str, Any] = {}
     warned = False
-    required_by_flow: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-        ("implicit", "implicit", ("authorizationUrl",)),
-        ("password", "password", ("tokenUrl",)),
-        ("client_credentials", "clientCredentials", ("tokenUrl",)),
-        ("authorization_code", "authorizationCode", ("authorizationUrl", "tokenUrl")),
-    )
-    for attribute, key, required_urls in required_by_flow:
+    for attribute, key, required_urls in _OAUTH_FLOW_SPECS:
         flow: OAuthFlow | None = getattr(flows, attribute)
         if flow is None:
             continue

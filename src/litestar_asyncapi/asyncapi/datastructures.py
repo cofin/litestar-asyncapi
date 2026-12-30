@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 from litestar.exceptions import ImproperlyConfiguredException
 
@@ -40,10 +40,10 @@ class DiscoverySource(StrEnum):
     SSE = "sse"
 
 
-SOURCE_EXTENSION = "x-litestar-source"
+SOURCE_EXTENSION: Final[str] = "x-litestar-source"
 """Channel extension naming the transport of a discovered channel."""
 
-SOURCE_MARKERS: dict[DiscoverySource, str] = {
+SOURCE_MARKERS: Final[dict[DiscoverySource, str]] = {
     DiscoverySource.WEBSOCKET: "websocket",
     DiscoverySource.CHANNELS_PLUGIN: "channels",
     DiscoverySource.SSE: "sse",

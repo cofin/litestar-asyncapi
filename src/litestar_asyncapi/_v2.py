@@ -1,7 +1,9 @@
 """Litestar 2.x compatibility helpers isolated for clean removal at Litestar 3.0 GA."""
 
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
+from litestar import constants as litestar_constants
+from litestar import params as litestar_params
 from litestar.types import Empty
 
 if TYPE_CHECKING:
@@ -60,16 +62,20 @@ def should_include_handler(handler: Any) -> bool:
     return included
 
 
+_RESERVED_KWARGS: Final[tuple[str, ...]] = getattr(litestar_constants, "RESERVED_KWARGS", ())
+_DEPENDENCY_KWARG: Final[type[Any] | tuple[type[Any], ...]] = getattr(litestar_params, "DependencyKwarg", ())
+_RESERVED_PARAM_NAMES: Final[frozenset[str]] = frozenset((
+    *_RESERVED_KWARGS,
+    "receive",
+    "send",
+    "connection_lifespan_dependencies",
+))
+
+
 def handler_path_parameters(
     handler: Any, path_parameters: "dict[str, PathParameterDefinition]"
 ) -> "dict[str, FieldDefinition]":
     """Extract non-DI, non-reserved path parameter fields from a Litestar 2 route handler."""
-    from litestar import constants as litestar_constants
-    from litestar import params as litestar_params
-
-    reserved_kwargs: tuple[str, ...] = getattr(litestar_constants, "RESERVED_KWARGS", ())
-    dependency_kwarg: type[Any] | tuple[type[Any], ...] = getattr(litestar_params, "DependencyKwarg", ())
-    reserved = frozenset((*reserved_kwargs, "receive", "send", "connection_lifespan_dependencies"))
     sig_params = handler.parsed_fn_signature.parameters
     dependencies = set(handler.resolve_dependencies())
     result: dict[str, FieldDefinition] = {}
@@ -77,9 +83,9 @@ def handler_path_parameters(
         field_def = sig_params.get(name)
         if (
             field_def is None
-            or name in reserved
+            or name in _RESERVED_PARAM_NAMES
             or name in dependencies
-            or isinstance(field_def.kwarg_definition, dependency_kwarg)
+            or isinstance(field_def.kwarg_definition, _DEPENDENCY_KWARG)
         ):
             continue
         result[name] = field_def

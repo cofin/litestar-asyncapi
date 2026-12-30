@@ -44,7 +44,7 @@ with the committed copy, or validate it with the
 `AsyncAPI CLI <https://www.asyncapi.com/docs/tools/cli>`_, which also handles
 conversion and code generation.
 
-Inside Python, ``AsyncAPIPlugin.get_asyncapi_schema(app)`` returns the same
+Inside Python, ``AsyncAPIPlugin.get_asyncapi_document(app)`` returns the same
 document as a dictionary and ``get_asyncapi_json(app)`` as JSON bytes.
 
 Recap

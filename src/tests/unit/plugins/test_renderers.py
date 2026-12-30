@@ -79,7 +79,7 @@ def test_json_yaml_and_ui_share_app_encoder_normalization() -> None:
     match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', html_value)
     assert match is not None
     assert json.loads(match[1])["schemaUrl"].endswith("/asyncapi/asyncapi.json")
-    assert yaml_value == json_value == plugin.get_asyncapi_schema(app)
+    assert yaml_value == json_value == plugin.get_asyncapi_document(app)
     assert json_value["components"]["schemas"]["Literal"]["example"] == {
         "token": {"encoded": "custom"},
         "decimal": "1.25",

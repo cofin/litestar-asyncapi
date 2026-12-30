@@ -2,10 +2,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
+from litestar.openapi.plugins import JsonRenderPlugin, YamlRenderPlugin
 from litestar.utils.path import normalize_path
 
 from litestar_asyncapi._compat import PluginConfig  # pyright: ignore[reportAttributeAccessIssue]
 from litestar_asyncapi.asyncapi.datastructures import ChannelDefinition
+from litestar_asyncapi.docs import renderer_name
 from litestar_asyncapi.spec import (
     Components,
     Contact,
@@ -29,7 +31,7 @@ __all__ = ("AsyncAPIConfig", "AsyncAPIRouteConfig", "DocsConfig")
 def _default_render_plugins(
     renderer: Literal["asyncapi", "scalar"] = "asyncapi", interactive: bool = False
 ) -> list["AsyncAPIRenderPlugin"]:
-    from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin, JsonRenderPlugin
+    from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
 
     return [
         AsyncAPIUIRenderPlugin(renderer=renderer, interactive=interactive and renderer == "asyncapi"),
@@ -111,8 +113,7 @@ class DocsConfig:
     """
 
     def __post_init__(self) -> None:
-        from litestar_asyncapi.docs import renderer_name
-        from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin, JsonRenderPlugin, YamlRenderPlugin
+        from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
 
         _validate_renderer(self.renderer)
         if normalize_path(self.path) == "/":

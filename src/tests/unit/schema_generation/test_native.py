@@ -26,11 +26,17 @@ from typing_extensions import TypedDict
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, asyncapi_message, asyncapi_operation
 from litestar_asyncapi import _compat as compat_module
-from litestar_asyncapi._compat import IS_LITESTAR_V2, _record_json_schema_nulls, iter_channels_plugins, normalize_schema
+from litestar_asyncapi._compat import (
+    IS_LITESTAR_V2,
+    _record_json_schema_nulls,
+    default_app,
+    iter_channels_plugins,
+    normalize_schema,
+)
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
-from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references, _default_app
+from litestar_asyncapi.asyncapi.schema_generation.schema import _component_references
 from litestar_asyncapi.spec import MultiFormatSchema
 
 
@@ -494,7 +500,7 @@ def test_mixed_literal_types_generate_listener_and_decorator_documents() -> None
     async def decorated(socket: WebSocket) -> None:
         return None
 
-    document = AsyncAPIGenerator(app=Litestar([listener, decorated]), config=AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app=Litestar([listener, decorated]), config=AsyncAPIConfig()).build_document()
     assert all(
         set(next(iter(channel["messages"].values()))["payload"]["type"]) == {"integer", "null"}
         for channel in document["channels"].values()
@@ -527,7 +533,7 @@ def test_component_schema_names_match_litestar_openapi_names() -> None:
     app = Litestar([create, stream], plugins=[plugin])
     openapi_components = app.openapi_schema.components.schemas or {}
 
-    assert set(plugin.get_asyncapi_schema(app)["components"]["schemas"]) == set(openapi_components)
+    assert set(plugin.get_asyncapi_document(app)["components"]["schemas"]) == set(openapi_components)
     assert len(openapi_components) == 6
 
 
@@ -602,7 +608,7 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
 
     assert _component_references({"$ref": "#/components/schemas/a~1b~0c%20d"}) == {"a/b~c d"}
     second_gen = AsyncAPISchemaGenerator()
-    assert _default_app() is gen._app is second_gen._app
+    assert default_app() is gen._app is second_gen._app
     assert gen._creator is not second_gen._creator
 
 

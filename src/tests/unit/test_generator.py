@@ -92,7 +92,7 @@ def test_conflicting_discovered_channels_do_not_overwrite() -> None:
         ImproperlyConfiguredException,
         match=r"Conflicting channel '/same': route /same handler first and route /same handler second",
     ):
-        AsyncAPIGenerator(Litestar([second, first]), AsyncAPIConfig()).build_schema()
+        AsyncAPIGenerator(Litestar([second, first]), AsyncAPIConfig()).build_document()
 
 
 @pytest.mark.parametrize(
@@ -117,7 +117,7 @@ def test_message_content_type_is_inferred_only_for_structured_payloads(
             )
         ],
     )
-    message = AsyncAPIGenerator(Litestar([]), config).build_schema()["channels"]["events"]["messages"]["Event"]
+    message = AsyncAPIGenerator(Litestar([]), config).build_document()["channels"]["events"]["messages"]["Event"]
     assert message.get("contentType") == content_type
 
 
@@ -165,8 +165,8 @@ def test_reversed_explicit_channels_have_stable_sanitized_casefold_keys() -> Non
         for key, operation_id in [("z", "A/B"), ("a", "a b"), ("c", "A_B")]
     ]
     app = Litestar([])
-    first = AsyncAPIGenerator(app, AsyncAPIConfig(channels=channels)).build_schema()
-    second = AsyncAPIGenerator(app, AsyncAPIConfig(channels=list(reversed(channels)))).build_schema()
+    first = AsyncAPIGenerator(app, AsyncAPIConfig(channels=channels)).build_document()
+    second = AsyncAPIGenerator(app, AsyncAPIConfig(channels=list(reversed(channels)))).build_document()
     assert first == second
     assert set(first["channels"]) == {"a", "c", "z"}
     assert list(first["operations"]) == ["a_b", "A_B_2", "A_B_3"]
@@ -184,7 +184,7 @@ def test_channel_message_refs_uri_escape_literal_percent() -> None:
                 )
             ]
         ),
-    ).build_schema()
+    ).build_document()
     operation = next(iter(document["operations"].values()))
     assert operation["channel"]["$ref"] == "#/channels/literal%252F~1%23"
     assert operation["messages"] == [{"$ref": "#/channels/literal%252F~1%23/messages/m%25~1~0"}]
@@ -201,16 +201,16 @@ def test_same_named_message_is_shared_or_rejected_across_operations(send_payload
     generator = AsyncAPIGenerator(Litestar([values]), AsyncAPIConfig())
     if send_payload is int:
         with pytest.raises(ImproperlyConfiguredException, match="Conflicting message 'Value' on channel '/values'"):
-            generator.build_schema()
+            generator.build_document()
         return
-    document = generator.build_schema()
+    document = generator.build_document()
     assert set(document["channels"]["/values"]["messages"]) == {"Value"}
     assert {operation["messages"][0]["$ref"] for operation in document["operations"].values()} == {
         "#/channels/~1values/messages/Value"
     }
 
 
-def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
+def test_build_document_applies_app_type_encoders_identically_to_plugin() -> None:
     class CustomToken:
         def __init__(self, value: str) -> None:
             self.value = value
@@ -225,8 +225,8 @@ def test_build_schema_applies_app_type_encoders_identically_to_plugin() -> None:
         )
     )
     app = Litestar([], openapi_config=None, type_encoders={CustomToken: lambda value: {"custom": value.value}})
-    generated = AsyncAPIGenerator(app=app, config=config).build_schema()
-    assert generated == AsyncAPIPlugin(config).get_asyncapi_schema(app)
+    generated = AsyncAPIGenerator(app=app, config=config).build_document()
+    assert generated == AsyncAPIPlugin(config).get_asyncapi_document(app)
     assert generated["components"]["schemas"]["Literal"]["example"] == {
         "token": {"custom": "x"},
         "amount": "2.50",
@@ -285,7 +285,7 @@ def test_at_prefixed_named_message_does_not_collide_with_unnamed_message() -> No
             )
         ]
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     assert {"op_send", "@op_send"} == set(document["channels"]["ch"]["messages"])
 
 
@@ -318,7 +318,7 @@ def test_reply_resolves_case_fold_suffixed_message_name() -> None:
             ),
         ]
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     assert {"Ping", "ping_2"} == set(document["channels"]["resp"]["messages"])
     assert document["operations"]["request"]["reply"]["messages"] == [{"$ref": "#/channels/resp/messages/ping_2"}]
 
@@ -341,3 +341,17 @@ def test_infer_content_type_checks_combinator_branches_and_multiformat() -> None
         "application/json"
     )
     assert _infer_content_type({"oneOf": [{"type": "string"}, {"type": "null"}]}) is None
+
+
+def test_deprecated_generator_schema_aliases_warn_and_match_document_api() -> None:
+    generator = AsyncAPIGenerator(app=Litestar([]), config=AsyncAPIConfig(title="Events"))
+    expected = generator.build_document()
+    assert generator.last_raw_document is not None
+
+    with pytest.warns(DeprecationWarning, match=r"last_raw_schema is deprecated.*last_raw_document"):
+        assert generator.last_raw_schema is generator.last_raw_document
+
+    with pytest.warns(DeprecationWarning, match=r"build_schema\(\) is deprecated.*build_document\(\)"):
+        deprecated = generator.build_schema()
+
+    assert deprecated == expected

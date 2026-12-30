@@ -61,7 +61,7 @@ def test_v2_websocket_visibility_honors_ownership_layers_and_handler_opt() -> No
 def test_v2_hidden_channels_plugin_routes_stay_routed_without_reappearing_as_topics() -> None:
     plugin = ChannelsPlugin(MemoryChannelsBackend(), channels=["news"], create_ws_route_handlers=True)
     app = Litestar([], plugins=[plugin], include_in_schema=False)
-    assert AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()["channels"] == {}
+    assert AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()["channels"] == {}
 
 
 def test_v2_parameter_default_is_extracted_from_kwarg_definition() -> None:

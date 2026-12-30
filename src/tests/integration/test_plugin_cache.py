@@ -34,8 +34,8 @@ def test_plugin_caches_document_and_schema() -> None:
     assert doc1 is not doc2
     assert doc1 == doc2
 
-    schema1 = plugin.get_asyncapi_schema(app)
-    schema2 = plugin.get_asyncapi_schema(app)
+    schema1 = plugin.get_asyncapi_document(app)
+    schema2 = plugin.get_asyncapi_document(app)
     assert schema1 is not schema2
     assert schema1 == schema2
 
@@ -47,9 +47,9 @@ def test_plugin_caches_document_and_schema() -> None:
 def test_public_schema_mutation_cannot_poison_cache() -> None:
     plugin = AsyncAPIPlugin()
     app = Litestar([], plugins=[plugin])
-    schema = plugin.get_asyncapi_schema(app)
+    schema = plugin.get_asyncapi_document(app)
     schema["info"]["title"] = "poisoned"
-    assert plugin.get_asyncapi_schema(app)["info"]["title"] == "Litestar API"
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == "Litestar API"
 
 
 @pytest.mark.parametrize("use_cache", [False, True])
@@ -58,7 +58,7 @@ def test_plugin_rejects_second_application(use_cache: bool) -> None:
     first, second = Litestar([]), Litestar([])
     plugin.get_asyncapi(first)
     with pytest.raises(ImproperlyConfiguredException, match="application"):
-        plugin.get_asyncapi_schema(second)
+        plugin.get_asyncapi_document(second)
 
 
 @pytest.mark.parametrize("use_cache", [False, True])
@@ -71,11 +71,11 @@ def test_all_document_accessors_are_defensive_and_clear_preserves_binding(use_ca
     document.info.title = "poisoned"
     document.servers["main"].host = "poisoned"
     document.components.schemas["poisoned"] = False
-    schema = plugin.get_asyncapi_schema(app)
+    schema = plugin.get_asyncapi_document(app)
     schema["servers"]["main"]["host"] = "poisoned"
     schema["info"]["title"] = "poisoned"
     assert plugin.get_asyncapi(app).servers["main"].host == "original"
-    assert plugin.get_asyncapi_schema(app)["info"]["title"] == "Litestar API"
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == "Litestar API"
     assert json.loads(plugin.get_asyncapi_json(app))["servers"]["main"]["host"] == "original"
     plugin.clear_cache()
     with pytest.raises(ImproperlyConfiguredException, match="one application"):
@@ -99,13 +99,13 @@ def test_generation_is_lazy_and_cache_invalidation_is_explicit(
     app = Litestar([], plugins=[plugin], openapi_config=None)
     assert calls == []
     plugin.get_asyncapi(app)
-    plugin.get_asyncapi_schema(app)
+    plugin.get_asyncapi_document(app)
     plugin.get_asyncapi_json(app)
     assert len(calls) == (1 if use_cache else 3)
     plugin.config.title = "updated"
-    assert plugin.get_asyncapi_schema(app)["info"]["title"] == ("AsyncAPI" if use_cache else "updated")
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == ("AsyncAPI" if use_cache else "updated")
     plugin.clear_cache()
-    assert plugin.get_asyncapi_schema(app)["info"]["title"] == "updated"
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == "updated"
 
 
 def test_request_host_and_nested_document_mutations_do_not_change_cached_json() -> None:
@@ -146,11 +146,11 @@ def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
     app = Litestar([initial], plugins=[plugin])
     assert app.plugins.get(AsyncAPIPlugin) is plugin
 
-    first_schema = plugin.get_asyncapi_schema(app)
+    first_schema = plugin.get_asyncapi_document(app)
     assert set(first_schema["channels"]) == {"/initial"}
 
     app.register(dynamic)
-    updated_schema = plugin.get_asyncapi_schema(app)
+    updated_schema = plugin.get_asyncapi_document(app)
     registered_ws_paths = {route.path_format for route in app.routes if isinstance(route, WebSocketRoute)}
     assert "/dynamic" in updated_schema["channels"]
     assert set(updated_schema["channels"]) == registered_ws_paths
@@ -188,7 +188,7 @@ def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.M
 
     monkeypatch.setattr(AsyncAPI, "to_schema", tracked_to_schema)
 
-    gen_schema = AsyncAPIGenerator(app=Litestar([]), config=AsyncAPIConfig()).build_schema()
+    gen_schema = AsyncAPIGenerator(app=Litestar([]), config=AsyncAPIConfig()).build_document()
     assert gen_schema["asyncapi"] == "3.1.0"
     assert to_schema_calls == 1
 
@@ -204,7 +204,7 @@ def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.M
         return original_deepcopy(value, memo) if memo is not None else original_deepcopy(value)
 
     monkeypatch.setattr(core_module, "deepcopy", tracked_deepcopy)
-    uncached_schema = uncached.get_asyncapi_schema(uncached_app)
+    uncached_schema = uncached.get_asyncapi_document(uncached_app)
     assert uncached_schema["asyncapi"] == "3.1.0"
     assert to_schema_calls == 1
     assert deepcopy_calls == 0
@@ -238,3 +238,26 @@ def test_single_to_schema_call_and_zero_deepcopy_hot_paths(monkeypatch: pytest.M
     )
     with TestClient(subclass_app) as client:
         assert client.get("/asyncapi/custom.json").text == "custom:Subclass"
+
+
+@pytest.mark.parametrize("use_cache", [False, True])
+def test_deprecated_get_asyncapi_schema_warns_and_preserves_copy_semantics(
+    monkeypatch: pytest.MonkeyPatch, use_cache: bool
+) -> None:
+    plugin = AsyncAPIPlugin(AsyncAPIConfig(use_cache=use_cache))
+    app = Litestar([], plugins=[plugin])
+    deepcopy_calls = 0
+    original_deepcopy = copy.deepcopy
+
+    def tracked_deepcopy(value: object, memo: object = None) -> object:
+        nonlocal deepcopy_calls
+        deepcopy_calls += 1
+        return original_deepcopy(value, memo) if memo is not None else original_deepcopy(value)
+
+    monkeypatch.setattr(core_module, "deepcopy", tracked_deepcopy)
+    with pytest.warns(DeprecationWarning, match=r"get_asyncapi_schema\(\) is deprecated.*get_asyncapi_document\(\)"):
+        deprecated = plugin.get_asyncapi_schema(app)
+    if not use_cache:
+        assert deepcopy_calls == 0
+    deprecated["info"]["title"] = "mutated"
+    assert plugin.get_asyncapi_document(app)["info"]["title"] == "Litestar API"

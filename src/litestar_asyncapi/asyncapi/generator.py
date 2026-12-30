@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, NoReturn, TypeVar, cast
 from urllib.parse import quote, unquote
 
 import msgspec
@@ -62,7 +62,81 @@ if TYPE_CHECKING:
 __all__ = ("AsyncAPIGenerator",)
 
 
-INVALID_OPERATION_ID_CHARS = re.compile(r"[^a-zA-Z0-9_.-]+")
+INVALID_OPERATION_ID_CHARS: Final[re.Pattern[str]] = re.compile(r"[^a-zA-Z0-9_.-]+")
+_INVALID_POINTER_ESCAPE_RE: Final[re.Pattern[str]] = re.compile(r"~(?![01])")
+_COMPONENT_KINDS: Final[dict[str, str]] = {
+    "schemas": "schema",
+    "messages": "message",
+    "messageTraits": "messageTrait",
+    "operationTraits": "operationTrait",
+    "securitySchemes": "security",
+    "parameters": "parameter",
+    "correlationIds": "correlationId",
+    "operations": "operation",
+    "channels": "channel",
+    "servers": "server",
+    "replies": "reply",
+    "replyAddresses": "replyAddress",
+    "serverVariables": "serverVariable",
+    "tags": "tag",
+    "externalDocs": "externalDocs",
+    "serverBindings": "serverBindings",
+    "channelBindings": "channelBindings",
+    "operationBindings": "operationBindings",
+    "messageBindings": "messageBindings",
+}
+_FIELDS_BY_KIND: Final[dict[str, dict[str, tuple[str, str]]]] = {
+    "info": {"tags": ("tag", "list"), "externalDocs": ("externalDocs", "one")},
+    "channel": {"messages": ("message", "map"), "parameters": ("parameter", "map"), "servers": ("server", "list")},
+    "operation": {
+        "channel": ("channel", "one"),
+        "messages": ("message", "list"),
+        "traits": ("operationTrait", "list"),
+        "reply": ("reply", "one"),
+        "security": ("security", "list"),
+    },
+    "operationTrait": {"security": ("security", "list")},
+    "message": {
+        "payload": ("schema", "one"),
+        "headers": ("schema", "one"),
+        "traits": ("messageTrait", "list"),
+        "correlationId": ("correlationId", "one"),
+    },
+    "messageTrait": {"headers": ("schema", "one"), "correlationId": ("correlationId", "one")},
+    "server": {"variables": ("serverVariable", "map"), "security": ("security", "list")},
+    "reply": {"channel": ("channel", "one"), "messages": ("message", "list"), "address": ("replyAddress", "one")},
+}
+_TAGGED_KINDS: Final[frozenset[str]] = frozenset({
+    "channel",
+    "operation",
+    "operationTrait",
+    "message",
+    "messageTrait",
+    "server",
+})
+_SCHEMA_CHILD_MAPS: Final[tuple[str, ...]] = (
+    "properties",
+    "patternProperties",
+    "definitions",
+    "$defs",
+    "dependentSchemas",
+    "dependencies",
+)
+_SCHEMA_CHILD_VALUES: Final[tuple[str, ...]] = (
+    "items",
+    "additionalItems",
+    "additionalProperties",
+    "contains",
+    "propertyNames",
+    "not",
+    "if",
+    "then",
+    "else",
+    "allOf",
+    "anyOf",
+    "oneOf",
+    "prefixItems",
+)
 
 T = TypeVar("T")
 
@@ -75,12 +149,26 @@ class AsyncAPIGenerator:
     """Application whose routes and plugins are documented."""
     config: "AsyncAPIConfig"
     """Configuration that supplies metadata, explicit contracts and discovery flags."""
-    _last_raw_schema: dict[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
+    _last_raw_document: dict[str, Any] | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def last_raw_document(self) -> dict[str, Any] | None:
+        """Return the un-normalized document dict produced by the latest ``build_asyncapi`` call."""
+        return self._last_raw_document
 
     @property
     def last_raw_schema(self) -> dict[str, Any] | None:
-        """Return the un-normalized schema dict produced by the latest ``build_asyncapi`` call."""
-        return self._last_raw_schema
+        """Return the un-normalized document dict produced by the latest ``build_asyncapi`` call.
+
+        .. deprecated:: 0.5.0
+            Use :attr:`last_raw_document` instead.
+        """
+        warnings.warn(
+            "AsyncAPIGenerator.last_raw_schema is deprecated; use last_raw_document instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._last_raw_document
 
     def build_asyncapi(self) -> AsyncAPI:
         """Build an AsyncAPI document object.
@@ -88,7 +176,7 @@ class AsyncAPIGenerator:
         Returns:
             The generated AsyncAPI document.
         """
-        self._last_raw_schema = None
+        self._last_raw_document = None
         schema_generator = AsyncAPISchemaGenerator(self.app)
         openapi = self.app.openapi_config
         document = AsyncAPI(
@@ -111,7 +199,7 @@ class AsyncAPIGenerator:
         if self.config.inherit_openapi:
             _merge_components(
                 document.components.security_schemes,
-                inherited_security_schemes(openapi),
+                inherited_security_schemes(openapi, plugins=getattr(self.app.plugins, "openapi_document", ())),
                 "securitySchemes",
                 source=OPENAPI_SOURCE,
             )
@@ -124,21 +212,37 @@ class AsyncAPIGenerator:
         )
 
         _merge_components(document.components.schemas, schema_generator.components(), "schemas")
-        raw_schema = document.to_schema()
-        _validate_references(raw_schema)
-        self._last_raw_schema = raw_schema
+        raw_document = document.to_schema()
+        _validate_references(raw_document)
+        self._last_raw_document = raw_document
 
         return document
 
-    def build_schema(self) -> dict[str, Any]:
+    def build_document(self) -> dict[str, Any]:
         """Build a serialized AsyncAPI document dict.
 
         Returns:
             The generated AsyncAPI document as a ``dict``.
         """
         document = self.build_asyncapi()
-        raw_schema = self._last_raw_schema if self._last_raw_schema is not None else document.to_schema()
-        return cast("dict[str, Any]", normalize_json_value(raw_schema, self.app.type_encoders))
+        raw_document = self._last_raw_document if self._last_raw_document is not None else document.to_schema()
+        return cast("dict[str, Any]", normalize_json_value(raw_document, self.app.type_encoders))
+
+    def build_schema(self) -> dict[str, Any]:
+        """Build a serialized AsyncAPI document dict.
+
+        .. deprecated:: 0.5.0
+            Use :meth:`build_document` instead.
+
+        Returns:
+            The generated AsyncAPI document as a ``dict``.
+        """
+        warnings.warn(
+            "AsyncAPIGenerator.build_schema() is deprecated; use build_document() instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.build_document()
 
 
 def _default_operation_id(channel_key: str, action: OperationAction) -> str:
@@ -222,18 +326,30 @@ def _discover_channels(app: "Litestar", config: "AsyncAPIConfig") -> list[Discov
     discovered = [channel for channel in discovered if channel.key not in explicit]
     discovered.extend(
         DiscoveredChannel(
-            **{
-                item.name: getattr(channel, item.name)
-                for item in fields(ChannelDefinition)
-                if item.name != "operations"
-            },
+            key=channel.key,
+            address=channel.address,
             operations=[
                 DiscoveredOperation(
-                    **{item.name: getattr(operation, item.name) for item in fields(OperationDefinition)},
+                    action=operation.action,
+                    messages=operation.messages,
+                    operation_id=operation.operation_id,
+                    title=operation.title,
+                    summary=operation.summary,
+                    description=operation.description,
+                    traits=operation.traits,
+                    tags=operation.tags,
+                    security=operation.security,
+                    bindings=operation.bindings,
+                    reply=operation.reply,
                     provenance=f"{source}.operations[{index}]",
                 )
                 for index, operation in enumerate(channel.operations)
             ],
+            parameters=channel.parameters,
+            servers=channel.servers,
+            bindings=channel.bindings,
+            description=channel.description,
+            extensions=channel.extensions,
             source=DiscoverySource.CONFIG,
             provenance=source,
             route_identity=None,
@@ -508,6 +624,7 @@ def _build_message(
     if examples is None and isinstance(definition.payload, DTOPayload) and config.create_examples:
         warnings.warn(
             f"Omitting automatic AsyncAPI example for native DTO at {provenance}; provide an explicit transferred example",
+            UserWarning,
             stacklevel=2,
         )
     return Message(
@@ -673,48 +790,6 @@ def _reference_index(
     objects: dict[tuple[str, ...], dict[str, Any]] = {}
     references: list[tuple[tuple[str, ...], str, str, tuple[str, ...] | None]] = []
     schema_bases: dict[tuple[str, ...], tuple[str, ...]] = {}
-    component_kinds = {
-        "schemas": "schema",
-        "messages": "message",
-        "messageTraits": "messageTrait",
-        "operationTraits": "operationTrait",
-        "securitySchemes": "security",
-        "parameters": "parameter",
-        "correlationIds": "correlationId",
-        "operations": "operation",
-        "channels": "channel",
-        "servers": "server",
-        "replies": "reply",
-        "replyAddresses": "replyAddress",
-        "serverVariables": "serverVariable",
-        "tags": "tag",
-        "externalDocs": "externalDocs",
-        "serverBindings": "serverBindings",
-        "channelBindings": "channelBindings",
-        "operationBindings": "operationBindings",
-        "messageBindings": "messageBindings",
-    }
-    fields_by_kind = {
-        "info": {"tags": ("tag", "list"), "externalDocs": ("externalDocs", "one")},
-        "channel": {"messages": ("message", "map"), "parameters": ("parameter", "map"), "servers": ("server", "list")},
-        "operation": {
-            "channel": ("channel", "one"),
-            "messages": ("message", "list"),
-            "traits": ("operationTrait", "list"),
-            "reply": ("reply", "one"),
-            "security": ("security", "list"),
-        },
-        "operationTrait": {"security": ("security", "list")},
-        "message": {
-            "payload": ("schema", "one"),
-            "headers": ("schema", "one"),
-            "traits": ("messageTrait", "list"),
-            "correlationId": ("correlationId", "one"),
-        },
-        "messageTrait": {"headers": ("schema", "one"), "correlationId": ("correlationId", "one")},
-        "server": {"variables": ("serverVariable", "map"), "security": ("security", "list")},
-        "reply": {"channel": ("channel", "one"), "messages": ("message", "list"), "address": ("replyAddress", "one")},
-    }
 
     def visit(value: Any, kind: str, path: tuple[str, ...], schema_base: tuple[str, ...] | None = None) -> None:
         kinds[path] = kind
@@ -731,25 +806,11 @@ def _reference_index(
             if kind != "schema":
                 return
         if kind == "schema":
-            for name in ("properties", "patternProperties", "definitions", "$defs", "dependentSchemas", "dependencies"):
+            for name in _SCHEMA_CHILD_MAPS:
                 for key, child in value.get(name, {}).items():
                     if isinstance(child, (dict, bool)):
                         visit(child, "schema", (*path, name, key), schema_base)
-            for name in (
-                "items",
-                "additionalItems",
-                "additionalProperties",
-                "contains",
-                "propertyNames",
-                "not",
-                "if",
-                "then",
-                "else",
-                "allOf",
-                "anyOf",
-                "oneOf",
-                "prefixItems",
-            ):
+            for name in _SCHEMA_CHILD_VALUES:
                 child = value.get(name)
                 if isinstance(child, list):
                     for index, item in enumerate(child):
@@ -757,8 +818,8 @@ def _reference_index(
                 elif isinstance(child, (dict, bool)):
                     visit(child, "schema", (*path, name), schema_base)
             return
-        children = dict(fields_by_kind.get(kind, {}))
-        if kind in {"channel", "operation", "operationTrait", "message", "messageTrait", "server"}:
+        children = dict(_FIELDS_BY_KIND.get(kind, {}))
+        if kind in _TAGGED_KINDS:
             children.update(tags=("tag", "list"), externalDocs=("externalDocs", "one"))
             children["bindings"] = (kind.removesuffix("Trait") + "Bindings", "one")
         for name, (child_kind, container) in children.items():
@@ -779,7 +840,7 @@ def _reference_index(
     for name, kind in (("channels", "channel"), ("operations", "operation"), ("servers", "server")):
         for key, value in document.get(name, {}).items():
             visit(value, kind, (name, key))
-    for name, kind in component_kinds.items():
+    for name, kind in _COMPONENT_KINDS.items():
         for key, value in document.get("components", {}).get(name, {}).items():
             visit(value, kind, ("components", name, key))
 
@@ -797,7 +858,7 @@ def _resolve_pointer(
     if fragment and not fragment.startswith("/"):
         _reference_error(f"Unsupported local reference {ref!r}: expected a JSON Pointer")
     tokens = tuple(fragment[1:].split("/")) if fragment else ()
-    if any(re.search(r"~(?![01])", token) for token in tokens):
+    if any(_INVALID_POINTER_ESCAPE_RE.search(token) for token in tokens):
         _reference_error(f"Invalid JSON Pointer escaping in {ref!r}")
     path = tuple(token.replace("~1", "/").replace("~0", "~") for token in tokens)
     if base is not None and path not in kinds:

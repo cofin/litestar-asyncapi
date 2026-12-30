@@ -87,7 +87,7 @@ def test_explicit_components_and_literal_references_are_preserved() -> None:
             ),
         ],
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     assert document["components"]["securitySchemes"]["auth"] == {"type": "userPassword"}
     assert document["channels"]["request"]["messages"]["input"]["examples"] == [
         {"payload": {"$ref": "https://literal.invalid/value"}}
@@ -112,7 +112,7 @@ def test_trait_reference_requires_existing_correct_target(reference: str) -> Non
         ],
     )
     with pytest.raises(ImproperlyConfiguredException, match="messageTrait reference"):
-        AsyncAPIGenerator(Litestar([]), config).build_schema()
+        AsyncAPIGenerator(Litestar([]), config).build_document()
 
 
 def test_local_payload_reference_can_target_another_channel_schema() -> None:
@@ -139,7 +139,7 @@ def test_local_payload_reference_can_target_another_channel_schema() -> None:
             ),
         ]
     )
-    assert AsyncAPIGenerator(Litestar([]), config).build_schema()["channels"]["y"]["messages"]["m"]["payload"] == {
+    assert AsyncAPIGenerator(Litestar([]), config).build_document()["channels"]["y"]["messages"]["m"]["payload"] == {
         "$ref": "#/channels/x/messages/m/payload"
     }
 
@@ -174,7 +174,7 @@ def test_component_collision_reports_both_sources() -> None:
     with pytest.raises(
         ImproperlyConfiguredException, match=r"messageTraits/same.*AsyncAPIConfig.components.*configured"
     ):
-        AsyncAPIGenerator(Litestar([]), config).build_schema()
+        AsyncAPIGenerator(Litestar([]), config).build_document()
 
 
 def test_channel_server_reference_must_select_root_and_external_is_preserved() -> None:
@@ -183,9 +183,9 @@ def test_channel_server_reference_must_select_root_and_external_is_preserved() -
         channels=[ChannelDefinition("c", "c", servers=[Reference(ref="#/components/servers/shared")])],
     )
     with pytest.raises(ImproperlyConfiguredException, match="must select a root server"):
-        AsyncAPIGenerator(Litestar([]), config).build_schema()
+        AsyncAPIGenerator(Litestar([]), config).build_document()
     config.channels[0].servers = [Reference(ref="https://unfetched.invalid/server.json")]
-    assert AsyncAPIGenerator(Litestar([]), config).build_schema()["channels"]["c"]["servers"] == [
+    assert AsyncAPIGenerator(Litestar([]), config).build_document()["channels"]["c"]["servers"] == [
         {"$ref": "https://unfetched.invalid/server.json"}
     ]
 
@@ -203,10 +203,10 @@ def test_explicit_component_cannot_overwrite_native_generated_schema() -> None:
         ]
     )
     app = Litestar([])
-    key = next(iter(AsyncAPIGenerator(app, config).build_schema()["components"]["schemas"]))
+    key = next(iter(AsyncAPIGenerator(app, config).build_document()["components"]["schemas"]))
     config.components = Components(schemas={key: Schema(type="string")})
     with pytest.raises(ImproperlyConfiguredException, match="Conflicting component schemas"):
-        AsyncAPIGenerator(app, config).build_schema()
+        AsyncAPIGenerator(app, config).build_document()
 
 
 def request_reply_config(**operation: Any) -> AsyncAPIConfig:
@@ -251,7 +251,7 @@ def test_security_server_and_reply_names_resolve_to_references() -> None:
         ),
     )
 
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
 
     assert document["channels"]["orders"]["servers"] == [{"$ref": "#/servers/broker"}]
     operation = document["operations"]["orders_receive"]
@@ -283,7 +283,7 @@ def test_unknown_names_raise_listing_valid_names(
 ) -> None:
     reply = ReplyDefinition(reply_channel, messages=reply_messages) if reply_channel is not None else None
     with pytest.raises(ImproperlyConfiguredException, match=message):
-        AsyncAPIGenerator(Litestar([]), request_reply_config(security=security, reply=reply)).build_schema()
+        AsyncAPIGenerator(Litestar([]), request_reply_config(security=security, reply=reply)).build_document()
 
 
 def test_unknown_server_name_raises_listing_valid_names() -> None:
@@ -291,7 +291,7 @@ def test_unknown_server_name_raises_listing_valid_names() -> None:
     config.channels[0].servers = ["missing"]
 
     with pytest.raises(ImproperlyConfiguredException, match=r"Unknown server 'missing'.*valid names: \['broker'\]"):
-        AsyncAPIGenerator(Litestar([]), config).build_schema()
+        AsyncAPIGenerator(Litestar([]), config).build_document()
 
 
 def test_bare_string_in_place_of_a_name_list_is_rejected() -> None:
