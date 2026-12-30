@@ -48,7 +48,7 @@ def test_named_messages_are_preserved_as_choices() -> None:
     async def handler(data: str) -> None:
         return None
 
-    schema = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_schema()
+    schema = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_document()
     assert {message["name"] for message in schema["channels"]["/choices"]["messages"].values()} == {"Number", "Text"}
 
 
@@ -78,7 +78,7 @@ def test_operation_and_message_decorators_merge_in_either_order(message_first: b
     first, second = (message, operation) if message_first else (operation, message)
     handler = second(first(websocket_listener("/merge")(fn)))
 
-    schema = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_schema()
+    schema = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_document()
     assert {item["name"] for item in schema["channels"]["/merge"]["messages"].values()} == {"Number", "Text"}
     assert schema["operations"]["fn_receive"]["summary"] == "in"
     assert len(schema["operations"]["fn_receive"]["messages"]) == 2
@@ -103,7 +103,7 @@ def test_empty_operation_messages_override_inference() -> None:
     async def handler(data: int) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_document()
     assert next(iter(document["operations"].values()))["messages"] == []
     assert not document["channels"]["/no-messages"].get("messages")
 
@@ -150,7 +150,7 @@ def test_operation_decorator_accepts_security_and_reply_names() -> None:
     config = AsyncAPIConfig(
         components=Components(security_schemes={"token": SecurityScheme(type="httpApiKey", name="t", in_="query")})
     )
-    operation = AsyncAPIGenerator(Litestar([ask]), config).build_schema()["operations"]["ask_receive"]
+    operation = AsyncAPIGenerator(Litestar([ask]), config).build_document()["operations"]["ask_receive"]
 
     assert operation["security"] == [{"$ref": "#/components/securitySchemes/token"}]
     assert operation["reply"] == {

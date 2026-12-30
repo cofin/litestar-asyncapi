@@ -1,5 +1,5 @@
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from litestar.channels import ChannelsPlugin
 from litestar.exceptions import ImproperlyConfiguredException
@@ -21,16 +21,16 @@ from litestar_asyncapi.asyncapi.datastructures import (
     MessageDefinition,
 )
 from litestar_asyncapi.asyncapi.extractors.websocket import _path_parameters_to_parameters
+from litestar_asyncapi.config import AsyncAPIConfig
+from litestar_asyncapi.plugins.core import AsyncAPIPlugin
 from litestar_asyncapi.spec import OperationAction, Schema
 
 if TYPE_CHECKING:
     from litestar import Litestar
 
-    from litestar_asyncapi import AsyncAPIConfig
-
 __all__ = ("extract_channels_plugin_channels",)
 
-TOPIC_DESCRIPTION = "ChannelsPlugin broker topic"
+TOPIC_DESCRIPTION: Final[str] = "ChannelsPlugin broker topic"
 
 
 def _topic_content_type(payload: Any) -> str:
@@ -42,7 +42,7 @@ def _topic_content_type(payload: Any) -> str:
 
 
 def extract_channels_plugin_channels(
-    app: "Litestar", *, config: "AsyncAPIConfig | None" = None
+    app: "Litestar", *, config: AsyncAPIConfig | None = None
 ) -> list[DiscoveredChannel]:
     """Describe ChannelsPlugin generated sockets and configured topics as send-only channels.
 
@@ -62,8 +62,6 @@ def extract_channels_plugin_channels(
         ImproperlyConfiguredException: If two ChannelsPlugin instances configure the same topic, or a
             ``channel_payloads`` key names no configured topic while no plugin allows arbitrary channels.
     """
-    from litestar_asyncapi import AsyncAPIConfig
-
     config = config or AsyncAPIConfig()
     payloads = dict(config.channel_payloads)
     configured = _declare_payload_topics(_configured_topics(app), payloads)
@@ -141,14 +139,12 @@ def _configured_topics(app: "Litestar") -> list[tuple[ChannelsPlugin, ChannelsPl
     Returns:
         The plugins and their configured topics.
     """
-    from litestar_asyncapi.plugins.core import AsyncAPIPlugin
-
     owner: AsyncAPIPlugin | None
     try:
         owner = app.plugins.get(AsyncAPIPlugin)
     except KeyError:
         owner = next((plugin for plugin in app.plugins.init if isinstance(plugin, AsyncAPIPlugin)), None)
-    snapshots = owner._channels_topics if owner is not None else ()
+    snapshots = owner.channels_topics if owner is not None else ()
     configured = []
     for plugin in iter_channels_plugins(app):
         snapshot = next((item for source, item in snapshots if source is plugin), None)

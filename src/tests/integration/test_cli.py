@@ -16,6 +16,7 @@ from litestar.exceptions import MissingDependencyException
 from litestar.testing import TestClient
 
 from litestar_asyncapi import AsyncAPIPlugin
+from litestar_asyncapi._compat import IS_LITESTAR_V2
 from litestar_asyncapi.asyncapi import serialization
 from tests.fixtures.apps.cli import http_app
 
@@ -109,11 +110,59 @@ def test_lazy_pyyaml_raises_missing_dependency_when_unavailable(monkeypatch: pyt
     monkeypatch.setitem(sys.modules, "yaml", None)
     cli_module = importlib.reload(importlib.import_module("litestar_asyncapi.cli"))
 
-    with pytest.raises(MissingDependencyException, match=r"pyyaml.*yaml"):
+    with pytest.raises(MissingDependencyException, match=r"pyyaml.*litestar-asyncapi\[yaml\]"):
         serialization.encode_document_yaml({"asyncapi": "3.1.0"})
 
     root = click.Group()
     cli_module.register_commands(root, AsyncAPIPlugin())
     export_cmd = root.commands["asyncapi"].commands["export"]
-    with pytest.raises(MissingDependencyException, match=r"pyyaml.*yaml"):
+    with pytest.raises(MissingDependencyException, match=r"pyyaml.*litestar-asyncapi\[yaml\]"):
         export_cmd.callback(http_app, "yaml", None, False)
+
+
+def test_cli_falls_back_to_plain_click_without_rich_click(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "rich_click", None)
+    cli_module = importlib.reload(importlib.import_module("litestar_asyncapi.cli"))
+    try:
+        assert cli_module.click is click
+        root = click.Group()
+        cli_module.register_commands(root, AsyncAPIPlugin())
+        export_cmd = root.commands["asyncapi"].commands["export"]
+        assert export_cmd.name == "export"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(cli_module)
+
+
+def test_cli_missing_click_raises_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "rich_click", None)
+    monkeypatch.setitem(sys.modules, "click", None)
+    cli_module = importlib.import_module("litestar_asyncapi.cli")
+    try:
+        with pytest.raises(MissingDependencyException, match=r"click.*litestar-asyncapi\[cli\]"):
+            importlib.reload(cli_module)
+    finally:
+        monkeypatch.undo()
+        importlib.reload(cli_module)
+
+
+def test_core_runtime_works_without_optional_dependencies() -> None:
+    blocked = ("click", "rich_click", "rich", "polyfactory", "faker") + (() if IS_LITESTAR_V2 else ("yaml",))
+    script = (
+        "import sys\n"
+        f"for name in {blocked!r}:\n"
+        "    sys.modules[name] = None\n"
+        "from litestar import Litestar, websocket_listener\n"
+        "from litestar_asyncapi import AsyncAPIPlugin\n"
+        "@websocket_listener('/ping')\n"
+        "async def ping(data: str) -> str:\n"
+        "    return data\n"
+        "plugin = AsyncAPIPlugin()\n"
+        "app = Litestar([ping], plugins=[plugin])\n"
+        "doc = plugin.get_asyncapi_document(app)\n"
+        "assert '/ping' in doc['channels']\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", "-I", "-c", script], capture_output=True, text=True, check=False, timeout=30
+    )
+    assert result.returncode == 0, result.stderr

@@ -1159,13 +1159,13 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "click" },
     { name = "faker" },
-    { name = "litestar", extra = ["cli"] },
     { name = "polyfactory" },
     { name = "pyyaml" },
 ]
 cli = [
-    { name = "litestar", extra = ["cli"] },
+    { name = "click" },
 ]
 examples = [
     { name = "faker" },
@@ -1243,11 +1243,11 @@ tests = [
 
 [package.metadata]
 requires-dist = [
+    { name = "click", marker = "extra == 'all'" },
+    { name = "click", marker = "extra == 'cli'" },
     { name = "faker", marker = "extra == 'all'" },
     { name = "faker", marker = "extra == 'examples'" },
     { name = "litestar", specifier = ">=2.25.0" },
-    { name = "litestar", extras = ["cli"], marker = "extra == 'all'" },
-    { name = "litestar", extras = ["cli"], marker = "extra == 'cli'" },
     { name = "polyfactory", marker = "extra == 'all'", specifier = ">=2.6.3" },
     { name = "polyfactory", marker = "extra == 'examples'", specifier = ">=2.6.3" },
     { name = "pyyaml", marker = "extra == 'all'" },

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.response import ServerSentEvent
@@ -17,6 +17,8 @@ from litestar_asyncapi.asyncapi.extractors.websocket import (
     _path_parameters_to_parameters,
     extract_websocket_channels,
 )
+from litestar_asyncapi.config import AsyncAPIConfig
+from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
 from litestar_asyncapi.spec import OperationAction, Schema
 
 if TYPE_CHECKING:
@@ -25,15 +27,13 @@ if TYPE_CHECKING:
     from litestar import Litestar
     from litestar.handlers import HTTPRouteHandler
 
-    from litestar_asyncapi import AsyncAPIConfig
-
 __all__ = ("extract_sse_channels",)
 
-SSE_CONTENT_TYPE = "text/event-stream"
+SSE_CONTENT_TYPE: Final[str] = "text/event-stream"
 
 
 def extract_sse_channels(
-    app: "Litestar", *, config: "AsyncAPIConfig | None" = None, websocket_paths: "Collection[str] | None" = None
+    app: "Litestar", *, config: AsyncAPIConfig | None = None, websocket_paths: "Collection[str] | None" = None
 ) -> list[DiscoveredChannel]:
     """Describe HTTP routes that return ``ServerSentEvent`` as send-only channels.
 
@@ -53,9 +53,6 @@ def extract_sse_channels(
     Raises:
         ImproperlyConfiguredException: If a decorator declares a ``receive`` operation on an SSE route.
     """
-    from litestar_asyncapi import AsyncAPIConfig
-    from litestar_asyncapi.decorators import ASYNCAPI_OPT_KEY, AsyncAPIMetadata
-
     config = config or AsyncAPIConfig()
     if not config.include_sse_routes:
         return []

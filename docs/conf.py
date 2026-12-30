@@ -6,6 +6,7 @@ and ``Changed`` never collide under ``sphinx-build -W``, and ``linkcheck_ignore`
 skips local example URLs, Shield status badges, and self-hosted GitHub Pages links.
 """
 
+import datetime as dt
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 project = "Litestar AsyncAPI"
 author = "Cody Fincher"
-copyright = "2026, Litestar Organization"
+copyright = f"{dt.datetime.now(tz=dt.UTC).year}, Litestar Organization"
 version = metadata.version("litestar-asyncapi")
 release = version
 
@@ -83,6 +84,7 @@ pygments_style = "default"
 html_theme = "shibuya"
 html_title = "Litestar AsyncAPI"
 html_short_title = "AsyncAPI"
+html_baseurl = "https://cofin.github.io/litestar-asyncapi/"
 html_static_path = ["_static"]
 html_css_files = ["custom.css", "syntax-highlighting.css"]
 html_favicon = "_static/favicon.svg"

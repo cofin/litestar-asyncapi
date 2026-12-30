@@ -1,6 +1,6 @@
 import sys
 import warnings
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from litestar import Litestar
 from litestar.exceptions import MissingDependencyException, SerializationException
@@ -8,7 +8,13 @@ from litestar.params import KwargDefinition
 from litestar.types import Empty
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import example_value, handler_type_encoders, is_undefined_default, kwarg_default
+from litestar_asyncapi._compat import (
+    default_app,
+    example_value,
+    handler_type_encoders,
+    is_undefined_default,
+    kwarg_default,
+)
 from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.spec import MessageExample
 from litestar_asyncapi.spec.base import UNSET
@@ -17,6 +23,19 @@ if TYPE_CHECKING:
     from litestar_asyncapi import AsyncAPIConfig
 
 __all__ = ("generate_example", "normalize_examples")
+
+_CONSTRAINT_ATTRS: Final[tuple[str, ...]] = (
+    "min_length",
+    "max_length",
+    "pattern",
+    "gt",
+    "ge",
+    "lt",
+    "le",
+    "multiple_of",
+    "min_items",
+    "max_items",
+)
 
 
 def _resolved_type_encoders(app: Litestar, route_handler: Any = None) -> Any:
@@ -47,20 +66,8 @@ def normalize_examples(values: list[Any], *, app: Litestar, route_handler: Any =
 
 
 def _check_constraints(kwarg: Any) -> None:
-    constraints = (
-        "min_length",
-        "max_length",
-        "pattern",
-        "gt",
-        "ge",
-        "lt",
-        "le",
-        "multiple_of",
-        "min_items",
-        "max_items",
-    )
     if isinstance(kwarg, KwargDefinition) and (
-        any(getattr(kwarg, name, None) is not None for name in constraints) or kwarg.schema_extra
+        any(getattr(kwarg, name, None) is not None for name in _CONSTRAINT_ATTRS) or kwarg.schema_extra
     ):
         message = "native example generation does not enforce direct Parameter constraints; supply an explicit example"
         raise ValueError(message)
@@ -84,7 +91,7 @@ def generate_example(
     """Generate one wire value, or UNSET when automatic generation is disabled or fails."""
     if not config.create_examples:
         return UNSET
-    app = app if app is not None else Litestar([])
+    app = app if app is not None else default_app()
     type_encoders = _resolved_type_encoders(app, route_handler)
     try:
         kwarg = field_definition.kwarg_definition
@@ -112,5 +119,9 @@ def generate_example(
         )
         if not isinstance(error, handled):
             raise
-        warnings.warn(f"Omitting automatic AsyncAPI example for {field_definition.annotation!r}: {error}", stacklevel=2)
+        warnings.warn(
+            f"Omitting automatic AsyncAPI example for {field_definition.annotation!r}: {error}",
+            UserWarning,
+            stacklevel=2,
+        )
         return UNSET

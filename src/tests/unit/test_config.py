@@ -41,7 +41,7 @@ def test_nested_docs_options_and_document_version() -> None:
     assert config.docs.renderer == "asyncapi"
     assert config.docs.interactive is False
     assert not hasattr(config.docs, "__dict__")
-    assert AsyncAPIGenerator(Litestar([]), config).build_schema()["asyncapi"] == "3.0.0"
+    assert AsyncAPIGenerator(Litestar([]), config).build_document()["asyncapi"] == "3.0.0"
 
 
 @pytest.mark.parametrize("spec_version", ["3.0", "2.6.0", "3.2.0"])

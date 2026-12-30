@@ -32,10 +32,10 @@ requires-python = ">=3.11"
 version = "0.4.0"
 
 [project.optional-dependencies]
-cli = ["litestar[cli]"]
+cli = ["click"]
 examples = ["polyfactory>=2.6.3", "faker"]
 yaml = ["pyyaml"]
-all = ["litestar[cli]", "polyfactory>=2.6.3", "faker", "pyyaml"]
+all = ["click", "polyfactory>=2.6.3", "faker", "pyyaml"]
 
 [project.urls]
 Changelog = "https://github.com/cofin/litestar-asyncapi/releases/"
@@ -252,7 +252,7 @@ version = "{current_version}"
 
 # Ruff configuration
 [tool.ruff]
-extend-exclude = [".agents", "build", "dist", "docs/_build", "node_modules"]
+extend-exclude = [".agents", "docs/_build", "node_modules"]
 line-length = 120
 src = ["src"]
 target-version = "py311"
@@ -319,15 +319,11 @@ ban-relative-imports = "all"
 "tools/frontend/tests/*.py" = ["INP001"]
 "tools/frontend/tests/distribution.py" = ["S101", "T201"]
 "src/litestar_asyncapi/_compat.py" = ["PLC0415", "SLF001", "S311"]
-"src/litestar_asyncapi/_v2.py" = ["PLC0415", "SLF001"]
 "docs/conf.py" = ["A001", "E402", "INP001"]
 "docs/**/*.py" = ["A", "B", "D", "ERA", "S"]
 "src/litestar_asyncapi/spec/enums.py" = ["S105"]
 "src/litestar_asyncapi/config.py" = ["PLC0415"]
 "src/litestar_asyncapi/plugins/*.py" = ["PLC0415"]
-"src/litestar_asyncapi/asyncapi/utils/examples.py" = ["PLC0415", "PLR0911"]
-"src/litestar_asyncapi/asyncapi/schema_generation/schema.py" = ["PLR0911", "PLR2004"]
-"src/litestar_asyncapi/asyncapi/extractors/*.py" = ["PLC0415", "SLF001"]
 "src/tests/**/*" = [
   "ANN",
   "ARG",

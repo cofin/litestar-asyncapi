@@ -37,7 +37,7 @@ def test_examples_generated_for_listener_and_stream_messages() -> None:
     async def stream() -> AsyncGenerator[Payload, None]:
         yield Payload(value=1)
 
-    document = AsyncAPIGenerator(Litestar([handler, stream]), AsyncAPIConfig(create_examples=True)).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler, stream]), AsyncAPIConfig(create_examples=True)).build_document()
     ws_messages = document["channels"]["/ws"]["messages"]
     assert len(ws_messages) == 2
     assert all(isinstance(message["examples"][0]["payload"]["value"], int) for message in ws_messages.values())
@@ -58,7 +58,7 @@ def test_decorator_examples_override_generated_examples() -> None:
 
     document = AsyncAPIGenerator(
         Litestar(route_handlers=[handler]), AsyncAPIConfig(create_examples=True)
-    ).build_schema()
+    ).build_document()
     messages = document["channels"]["/ws"]["messages"]
     receive = next(message for key, message in messages.items() if "receive" in key)
     send = next(message for key, message in messages.items() if "send" in key)
@@ -77,7 +77,7 @@ def test_explicit_empty_examples_prevent_generation(monkeypatch: pytest.MonkeyPa
     async def handler(data: int) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_document()
     assert next(iter(document["channels"]["/empty"]["messages"].values()))["examples"] == []
 
 
@@ -95,7 +95,7 @@ def test_declared_model_examples_precede_generation(monkeypatch: pytest.MonkeyPa
     async def handler(data: Payload) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_document()
     assert next(iter(document["channels"]["/declared"]["messages"].values()))["examples"] == [
         {"payload": {"value": None}}
     ]
@@ -107,7 +107,7 @@ def test_explicit_null_message_example_is_preserved() -> None:
     async def handler(data: int | None) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig()).build_document()
     assert next(iter(document["channels"]["/null"]["messages"].values()))["examples"] == [{"payload": None}]
 
 
@@ -120,7 +120,7 @@ def test_explicit_multiformat_payload_does_not_generate_examples(enabled: bool) 
     async def handler(data: str) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=enabled)).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=enabled)).build_document()
     assert "examples" not in next(iter(document["channels"]["/explicit-schema"]["messages"].values()))
 
 
@@ -139,7 +139,7 @@ def test_declared_model_examples_precede_generation_behind_optional(monkeypatch:
     async def handler(data: int) -> None:
         return None
 
-    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_schema()
+    document = AsyncAPIGenerator(Litestar([handler]), AsyncAPIConfig(create_examples=True)).build_document()
     assert next(iter(document["channels"]["/optional"]["messages"].values()))["examples"] == [{"payload": {"value": 7}}]
 
 
@@ -156,7 +156,7 @@ def test_named_payload_annotation_generates_example() -> None:
     app = Litestar([handler], signature_namespace={"Named": Named})
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        document = AsyncAPIGenerator(app, AsyncAPIConfig(create_examples=True)).build_schema()
+        document = AsyncAPIGenerator(app, AsyncAPIConfig(create_examples=True)).build_document()
     examples = next(iter(document["channels"]["/named"]["messages"].values()))["examples"]
     assert isinstance(examples[0]["payload"]["value"], int)
 
@@ -176,7 +176,7 @@ def test_optional_field_examples_precede_member_and_generated_examples(enabled: 
             )
         ],
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     assert document["channels"]["events"]["messages"]["Event"]["examples"] == [{"payload": 7}]
 
 
@@ -212,7 +212,7 @@ def test_newtype_and_all_of_wrapper_and_singular_example_without_ghost_component
             )
         ]
     )
-    document = AsyncAPIGenerator(Litestar([]), config).build_schema()
+    document = AsyncAPIGenerator(Litestar([]), config).build_document()
     messages = document["channels"]["events"]["messages"]
     assert "examples" not in messages["Plain"]
     assert messages["Singular"]["examples"] == [{"payload": {"count": 4}}]

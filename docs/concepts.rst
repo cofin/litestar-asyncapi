@@ -60,11 +60,11 @@ Lifecycle
 ---------
 
 Nothing is generated at startup. The first request for the document, a call to
-``get_asyncapi_schema(app)``, or a CLI export builds it from the finalized
+``get_asyncapi_document(app)``, or a CLI export builds it from the finalized
 routes, with a schema registry of its own and the application's schema plugins
 and type encoders. The result is cached; ``clear_cache()`` discards it, and
 ``AsyncAPIConfig(use_cache=False)`` rebuilds it on every request.
-``get_asyncapi()`` and ``get_asyncapi_schema()`` return copies, and
+``get_asyncapi()`` and ``get_asyncapi_document()`` return copies, and
 ``get_asyncapi_json()`` returns the cached bytes.
 
 An application accepts one ``AsyncAPIPlugin``, and a plugin instance belongs to

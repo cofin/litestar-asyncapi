@@ -36,7 +36,7 @@ def test_full_document_schema_generation() -> None:
 
     schema = AsyncAPIGenerator(
         app=Litestar(route_handlers=[listener]), config=AsyncAPIConfig(title="My API", version="0.1.0")
-    ).build_schema()
+    ).build_document()
     assert schema["asyncapi"] == "3.1.0"
     assert schema["info"]["title"] == "My API"
     assert schema.get("channels")
@@ -56,7 +56,7 @@ def test_plugin_generates_operations_from_decorator_only_plain_websocket() -> No
 
     plugin = AsyncAPIPlugin()
     app = Litestar(route_handlers=[handler], plugins=[plugin])
-    schema = plugin.get_asyncapi_schema(app)
+    schema = plugin.get_asyncapi_document(app)
 
     assert schema["asyncapi"] == "3.1.0"
     assert "/ws" in schema["channels"]
@@ -124,7 +124,7 @@ def test_listener_contract_matches_actual_frames(mode: str, kind: str) -> None:
         return data
 
     app = Litestar([Router("/nested", route_handlers=[echo])])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     expected = {"text": "hello", "bytes": "hello", "json": '[7,"seven"]'}[kind]
     with TestClient(app) as client, client.websocket_connect("/nested/echo") as socket:
         if mode == "text":
@@ -152,7 +152,7 @@ def test_stream_contract_matches_native_serialization(mode: str) -> None:
         yield {"value": 1}
 
     app = Litestar([values])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     with TestClient(app) as client, client.websocket_connect("/values") as socket:
         assert socket.receive_json(mode=mode) == {"value": 1}
     message = next(iter(document["channels"]["/values"]["messages"].values()))
@@ -171,7 +171,7 @@ def test_explicit_frame_extension_and_layered_visibility_win() -> None:
         return None
 
     app = Litestar([Router("/outer", route_handlers=[visible, hidden], opt={"include_in_schema": False})])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     assert set(document["channels"]) == {"/outer/visible"}
     message = next(iter(document["channels"]["/outer/visible"]["messages"].values()))
     assert message["x-websocket-mode"] == "custom"
@@ -191,12 +191,12 @@ def test_native_return_dto_schema_matches_transferred_payload() -> None:
         return Model(value=data, secret="hidden")
 
     app = Litestar([handler], openapi_config=None)
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     send = next(message for name, message in document["channels"]["/dto"]["messages"].items() if name.endswith("send"))
     component = document["components"]["schemas"][send["payload"]["$ref"].rsplit("/", 1)[-1]]
     assert set(component["properties"]) == {"value"}
     with pytest.warns(UserWarning, match="Omitting automatic AsyncAPI example for native DTO"):
-        generated = AsyncAPIGenerator(app, AsyncAPIConfig(create_examples=True)).build_schema()
+        generated = AsyncAPIGenerator(app, AsyncAPIConfig(create_examples=True)).build_document()
     output = next(
         message for name, message in generated["channels"]["/dto"]["messages"].items() if name.endswith("send")
     )
@@ -213,7 +213,7 @@ def test_mixed_stream_does_not_claim_json_for_raw_text() -> None:
         yield 12
 
     app = Litestar([mixed])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     assert "defaultContentType" not in document
     message = next(iter(document["channels"]["/mixed"]["messages"].values()))
     assert "contentType" not in message
@@ -221,7 +221,7 @@ def test_mixed_stream_does_not_claim_json_for_raw_text() -> None:
         assert socket.receive_text() == "unquoted text"
         assert socket.receive_text() == "12"
     assert (
-        AsyncAPIGenerator(app, AsyncAPIConfig(default_content_type="application/custom")).build_schema()[
+        AsyncAPIGenerator(app, AsyncAPIConfig(default_content_type="application/custom")).build_document()[
             "defaultContentType"
         ]
         == "application/custom"
@@ -239,7 +239,7 @@ def test_listener_operations_are_named_after_their_callbacks(reverse: bool) -> N
         return None
 
     handlers = [feed, chat] if reverse else [chat, feed]
-    document = AsyncAPIGenerator(Litestar(handlers), AsyncAPIConfig(strict_uniqueness=True)).build_schema()
+    document = AsyncAPIGenerator(Litestar(handlers), AsyncAPIConfig(strict_uniqueness=True)).build_document()
     assert set(document["operations"]) == {"chat_receive", "feed_receive"}
     assert document["operations"]["chat_receive"]["channel"] == {"$ref": "#/channels/~1chat"}
 
@@ -252,7 +252,7 @@ def test_factory_listener_name_has_no_local_qualifier() -> None:
 
         return chat
 
-    document = AsyncAPIGenerator(Litestar([make_handler()]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([make_handler()]), AsyncAPIConfig()).build_document()
     assert set(document["operations"]) == {"chat_receive", "chat_send"}
     assert "<locals>" not in str(document)
 
@@ -288,7 +288,7 @@ def test_every_discovery_source_yields_one_channel_per_key() -> None:
         ],
     )
     with pytest.warns(UserWarning, match="cannot infer the raw WebSocket"):
-        document = AsyncAPIGenerator(app, config).build_schema()
+        document = AsyncAPIGenerator(app, config).build_document()
     assert set(document["channels"]) == {"/api/chat/{room}", "/api/ticks", "/api/raw", "/api/replaced", "/news"}
     assert set(document["channels"]["/api/replaced"]["messages"]) == {"Explicit"}
 
@@ -327,7 +327,7 @@ def test_discovered_channels_carry_transport_markers() -> None:
             )
         ]
     )
-    channels = AsyncAPIGenerator(Litestar([metrics], plugins=[plugin]), config).build_schema()["channels"]
+    channels = AsyncAPIGenerator(Litestar([metrics], plugins=[plugin]), config).build_document()["channels"]
 
     assert channels["/live/metrics"]["x-litestar-source"] == "websocket"
     assert channels["/live/metrics"]["bindings"] == {"ws": {}}
@@ -363,7 +363,7 @@ def test_server_sent_event_routes_become_send_channels() -> None:
         return data
 
     app = Litestar([Router("/api", route_handlers=[events, ticks]), feed_events, feed_socket])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     channels = document["channels"]
 
     assert set(channels) == {"/api/events", "/api/ticks/{symbol}", "/feed", "/feed:sse"}
@@ -416,9 +416,9 @@ def test_server_sent_event_routes_honor_schema_visibility_and_flag() -> None:
         hidden,
         Router("/private", route_handlers=[internal], include_in_schema=False),
     ])
-    channels = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()["channels"]
+    channels = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()["channels"]
     assert set(channels) == {"/multi:sse:get", "/multi:sse:post"}
     assert {channel["address"] for channel in channels.values()} == {"/multi"}
 
-    disabled = AsyncAPIGenerator(app, AsyncAPIConfig(include_sse_routes=False)).build_schema()
+    disabled = AsyncAPIGenerator(app, AsyncAPIConfig(include_sse_routes=False)).build_document()
     assert disabled["channels"] == {}

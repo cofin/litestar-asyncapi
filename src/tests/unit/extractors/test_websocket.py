@@ -242,7 +242,7 @@ def test_multiple_websocket_listener_subclasses_have_distinct_operation_ids() ->
         async def on_receive(self, data: str) -> None:
             return None
 
-    document = AsyncAPIGenerator(Litestar([ChatListener, AlertsListener]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([ChatListener, AlertsListener]), AsyncAPIConfig()).build_document()
     assert {"ChatListener_receive", "ChatListener_send", "AlertsListener_receive"} == set(document["operations"])
 
 

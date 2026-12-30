@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from litestar.types import Empty
 
@@ -11,8 +11,8 @@ if TYPE_CHECKING:
 
 __all__ = ("UNSET", "BaseSchemaObject")
 
-UNSET = Empty
-_EXTENSION_KEY_RE = re.compile(r"^x-[\w\d.\-_]+$")
+UNSET: Final[Any] = Empty
+_EXTENSION_KEY_RE: Final[re.Pattern[str]] = re.compile(r"^x-[\w\d.\-_]+$")
 
 
 def _normalize_key(field_: "Field[Any]") -> str:

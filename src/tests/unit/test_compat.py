@@ -78,7 +78,7 @@ def test_sync_websocket_listener_unwraps_async_callable_and_optional_content_typ
     assert websocket_handler_callback(handlers["/sync-text"]).__name__ == "sync_text"
     assert websocket_handler_name(handlers["/sync-text"]) == "sync_text"
 
-    document = AsyncAPIGenerator(app, AsyncAPIConfig(use_handler_docstrings=True)).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig(use_handler_docstrings=True)).build_document()
     assert {"sync_text_receive", "sync_text_send", "sync_bytes_receive", "sync_bytes_send"} == set(
         document["operations"]
     )
@@ -228,7 +228,7 @@ def test_v3_receive_and_send_use_decode_and_encode_schema_modes() -> None:
         return data
 
     app = Litestar([events], plugins=[PydanticPlugin(prefer_alias=False)])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     schemas = document["components"]["schemas"]
     messages = document["channels"]["/events"]["messages"]
 
@@ -254,7 +254,7 @@ def test_v3_send_only_does_not_leak_ghost_input_schema() -> None:
             yield OutboundEvent(userName="ada")
 
     app = Litestar([stream_events], plugins=[PydanticPlugin(prefer_alias=False)])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     schemas = document["components"]["schemas"]
     send_ref = document["channels"]["/events-out"]["messages"]["stream_events_send"]["payload"]["$ref"].split("/")[-1]
 
@@ -284,7 +284,7 @@ def test_handler_scoped_signature_namespace_and_type_encoders() -> None:
         signature_namespace={"ScopedPayload": ScopedPayload},
         type_encoders={ScopedToken: lambda value: f"tok:{value.raw}"},
     )
-    document = AsyncAPIGenerator(Litestar([router]), AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(Litestar([router]), AsyncAPIConfig()).build_document()
     message = next(iter(document["channels"]["/api/scoped"]["messages"].values()))
     schema_key = message["payload"]["$ref"].split("/")[-1]
     assert document["components"]["schemas"][schema_key]["properties"]["token"]["type"] == "string"
@@ -316,7 +316,7 @@ def test_v3_handler_scoped_pydantic_config_alters_send_schema() -> None:
             yield ScopedModel(userName="ada")
 
     app = Litestar([plain_stream, aliased_stream], plugins=[PydanticPlugin(prefer_alias=False)])
-    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_schema()
+    document = AsyncAPIGenerator(app, AsyncAPIConfig()).build_document()
     schemas = document["components"]["schemas"]
     plain_ref = document["channels"]["/plain"]["messages"]["plain_stream_send"]["payload"]["$ref"].split("/")[-1]
     aliased_ref = document["channels"]["/aliased"]["messages"]["aliased_stream_send"]["payload"]["$ref"].split("/")[-1]

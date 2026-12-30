@@ -68,7 +68,7 @@ Core document generation and JSON documentation routes require only `litestar`. 
 
 | Extra | Install Command | Purpose |
 | :--- | :--- | :--- |
-| `cli` | `uv add "litestar-asyncapi[cli]"` | Enables the `litestar asyncapi` CLI group (`litestar[cli]`) |
+| `cli` | `uv add "litestar-asyncapi[cli]"` | Enables the `litestar asyncapi` CLI group (`click`; uses `rich-click` automatically when installed) |
 | `yaml` | `uv add "litestar-asyncapi[yaml]"` | Enables YAML docs endpoints and `--format yaml` export (`pyyaml`) |
 | `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`, `faker`) |
 | `all` | `uv add "litestar-asyncapi[all]"` | Installs `cli`, `yaml`, and `examples` together |
@@ -114,7 +114,7 @@ app = Litestar(
 
 Save as `app.py` and run `uv run litestar --app app:app run`. Open `/asyncapi/` for the React documentation UI and `/asyncapi/asyncapi.json` for JSON. YAML endpoints are opt-in with `DocsConfig(yaml=True)`.
 
-Export the schema without starting a server (including when `DocsConfig(enabled=False)`):
+Export the document without starting a server (including when `DocsConfig(enabled=False)`):
 
 ```bash
 uv run litestar --app app:app asyncapi export
