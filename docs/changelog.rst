@@ -3,6 +3,74 @@ Changelog
 
 All notable changes to this project will be documented in this file.
 
+0.5.0
+-----
+
+Added
+~~~~~
+
+- Added dual Litestar 2.25+ and Litestar 3.0 support, isolating Litestar 2
+  compatibility helpers in ``litestar_asyncapi._v2`` so they stay unimported on
+  Litestar 3 (`#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__).
+- Added ``AsyncAPIRouteConfig`` and ``ConfigurablePlugin`` inheritance on
+  ``AsyncAPIPlugin`` for Litestar 3 per-route ``plugin_configs`` visibility
+  (`#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__).
+- Added ``AsyncAPIPlugin.get_asyncapi_document``,
+  ``AsyncAPIGenerator.build_document``, and
+  ``AsyncAPIGenerator.last_raw_document`` as canonical document dictionary
+  accessors, keeping ``get_asyncapi_schema``, ``build_schema``, and
+  ``last_raw_schema`` as deprecated aliases emitting ``DeprecationWarning``
+  (`#38 <https://github.com/cofin/litestar-asyncapi/pull/38>`__).
+- Read ``get_openapi_components()`` from ``app.plugins.openapi_document`` in
+  ``inherited_security_schemes`` so OpenAPI security schemes remain inherited
+  on Litestar 3 (`#38 <https://github.com/cofin/litestar-asyncapi/pull/38>`__).
+- Added ``scalarView`` in the packaged Scalar 1.89.0 UI to display Draft07
+  positional tuple arrays as indexed item variants, hide the HTTP client button
+  by default, and display ``x-litestar-source`` and ``x-websocket-mode``
+  extensions by default
+  (`#31 <https://github.com/cofin/litestar-asyncapi/pull/31>`__).
+
+Changed
+~~~~~~~
+
+- Narrowed the ``cli`` and ``all`` optional extras from ``litestar[cli]`` to
+  ``click`` so installing CLI support does not pull in ``uvicorn[standard]``;
+  ``litestar_asyncapi.cli`` uses ``rich-click`` automatically when installed
+  and falls back to ``click``
+  (`#38 <https://github.com/cofin/litestar-asyncapi/pull/38>`__).
+- Pointed missing optional dependency errors for ``click``, ``faker``,
+  ``polyfactory``, and ``pyyaml`` at the matching ``litestar-asyncapi[...]``
+  extras (`#38 <https://github.com/cofin/litestar-asyncapi/pull/38>`__).
+- Upgraded packaged UI dependencies to ``@asyncapi/react-component`` 3.3.5,
+  ``@scalar/api-reference`` 1.89.0, TypeScript 7.1.2, and Vite 8.4.5
+  (`#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__,
+  `#34 <https://github.com/cofin/litestar-asyncapi/pull/34>`__).
+- Migrated documentation to Sphinx and Shibuya with split API reference pages,
+  ``llms.txt`` / ``llms-full.txt`` exports, offline intersphinx inventories,
+  CSS ``light-dark()`` theme consolidation, and branding assets from
+  ``litestar-org/branding``
+  (`#23 <https://github.com/cofin/litestar-asyncapi/pull/23>`__,
+  `#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__,
+  `#32 <https://github.com/cofin/litestar-asyncapi/pull/32>`__,
+  `#38 <https://github.com/cofin/litestar-asyncapi/pull/38>`__).
+- Bumped ``codecov/codecov-action`` from 7.1.1 to 7.2.0 and refreshed CI action
+  pins (`#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__,
+  `#35 <https://github.com/cofin/litestar-asyncapi/pull/35>`__).
+
+Fixed
+~~~~~
+
+- Unwrapped ``AsyncCallable`` for synchronous ``@websocket_listener`` handlers,
+  mapped ``str | None`` and ``bytes | None`` listener payloads to
+  ``text/plain`` and ``application/octet-stream``, and threaded handler-scoped
+  ``plugin_configs``, ``type_encoders``, and ``signature_namespace`` through
+  schema and example generation
+  (`#30 <https://github.com/cofin/litestar-asyncapi/pull/30>`__).
+- Unescaped Docutils ``nodes.Text`` sentinels via ``node.astext()`` in
+  ``tools/docs/llms_txt.py`` so generated ``llms-full.txt`` outputs contain no
+  NUL bytes, and guarded optional ``docutils`` and ``sphinx`` imports in docs
+  tooling tests (`#36 <https://github.com/cofin/litestar-asyncapi/pull/36>`__).
+
 0.4.0
 -----
 

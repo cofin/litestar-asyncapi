@@ -29,7 +29,7 @@ license-files = ["LICENSE"]
 name = "litestar-asyncapi"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.4.0"
+version = "0.5.0"
 
 [project.optional-dependencies]
 cli = ["click"]
@@ -201,7 +201,7 @@ source = ["src/litestar_asyncapi"]
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.4.0"
+current_version = "0.5.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"
