@@ -121,9 +121,10 @@ def test_lazy_pyyaml_raises_missing_dependency_when_unavailable(monkeypatch: pyt
 
 
 def test_cli_falls_back_to_plain_click_without_rich_click(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_module = importlib.import_module("litestar_asyncapi.cli")
     monkeypatch.setitem(sys.modules, "rich_click", None)
-    cli_module = importlib.reload(importlib.import_module("litestar_asyncapi.cli"))
     try:
+        cli_module = importlib.reload(cli_module)
         assert cli_module.click is click
         root = click.Group()
         cli_module.register_commands(root, AsyncAPIPlugin())
@@ -135,9 +136,9 @@ def test_cli_falls_back_to_plain_click_without_rich_click(monkeypatch: pytest.Mo
 
 
 def test_cli_missing_click_raises_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_module = importlib.import_module("litestar_asyncapi.cli")
     monkeypatch.setitem(sys.modules, "rich_click", None)
     monkeypatch.setitem(sys.modules, "click", None)
-    cli_module = importlib.import_module("litestar_asyncapi.cli")
     try:
         with pytest.raises(MissingDependencyException, match=r"click.*litestar-asyncapi\[cli\]"):
             importlib.reload(cli_module)
@@ -147,7 +148,7 @@ def test_cli_missing_click_raises_missing_dependency(monkeypatch: pytest.MonkeyP
 
 
 def test_core_runtime_works_without_optional_dependencies() -> None:
-    blocked = ("click", "rich_click", "rich", "polyfactory", "faker") + (() if IS_LITESTAR_V2 else ("yaml",))
+    blocked = ("click", "rich_click", "rich", "uvicorn", "polyfactory", "faker") + (() if IS_LITESTAR_V2 else ("yaml",))
     script = (
         "import sys\n"
         f"for name in {blocked!r}:\n"

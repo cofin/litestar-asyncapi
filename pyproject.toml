@@ -21,6 +21,7 @@ classifiers = [
 ]
 dependencies = [
   "litestar>=2.25.0",
+  "msgspec>=0.19.0",
 ]
 description = "AsyncAPI plugin for Litestar"
 keywords = ["litestar", "asyncapi", "async", "api", "documentation"]
@@ -75,9 +76,6 @@ exclude = [
   "/uv.toml",
 ]
 
-[tool.hatch.metadata]
-allow-direct-references = true
-
 [tool.uv]
 exclude-newer = "7 days"
 
@@ -102,6 +100,7 @@ ruff = false
 sqlglot = false
 sqlglotc = false
 sqlspec = false
+zuban = false
 
 #####################
 # Environment Setup #
@@ -127,10 +126,10 @@ lint = [
   "mypy>=1.13.0",
   "packaging",
   "prek>=0.4.11",
-  "pyright>=1.1.386",
   "ruff>=0.7.1",
   "slotscheck>=0.16.5",
   "zizmor>=1.33.0",
+  "zuban>=0.11.0",
 ]
 tests = [
   "litestar[standard,cli,attrs,pydantic,jwt]",
@@ -155,9 +154,6 @@ addopts = [
   "-q",
   "--strict-markers",
   "--strict-config",
-  "-n",
-  "auto",
-  "--maxprocesses=8",
 ]
 filterwarnings = [
   "ignore::DeprecationWarning:pkg_resources.*",
@@ -351,15 +347,6 @@ ban-relative-imports = "all"
   "T201",
 ]
 
-# Pyright configuration
-[tool.pyright]
-disableBytesTypePromotions = true
-include = ["src/litestar_asyncapi"]
-pythonVersion = "3.11"
-typeCheckingMode = "standard"
-venv = ".venv"
-venvPath = "."
-
 # Mypy configuration
 [tool.mypy]
 check_untyped_defs = true
@@ -387,13 +374,13 @@ warn_unused_ignores = false
 
 [[tool.mypy.overrides]]
 disallow_subclassing_any = false
-module = ["litestar_asyncapi.config", "litestar_asyncapi.plugins.core"]
+module = ["litestar_asyncapi.plugins.core"]
 
 [tool.slotscheck]
 require-subclass = true
 strict-imports = false
 # AsyncAPIUIRenderPlugin inherits Litestar's unslotted OpenAPIRenderPlugin; AsyncAPIPlugin and AsyncAPIRouteConfig inherit Litestar 3's unslotted ConfigurablePlugin and PluginConfig.
-exclude-classes = "litestar_asyncapi\\.(plugins\\.(renderers:AsyncAPIUIRenderPlugin|core:AsyncAPIPlugin)|config:AsyncAPIRouteConfig)"
+exclude-classes = "litestar_asyncapi\\.plugins\\.(renderers:AsyncAPIUIRenderPlugin|core:(AsyncAPIPlugin|AsyncAPIRouteConfig))"
 
 [tool.codespell]
 ignore-words-list = ["addopt", "asyncapi"]

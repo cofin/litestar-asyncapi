@@ -210,13 +210,13 @@ clean:                                              ## Cleanup temporary build a
 .PHONY: test
 test:                                              ## Run the tests
 	@echo "${INFO} Running test cases... 🧪"
-	@uv run pytest src/tests
+	@uv run pytest -n auto --maxprocesses=8 src/tests
 	@echo "${OK} Tests complete 🧪"
 
 .PHONY: coverage
 coverage:                                          ## Run tests with branch coverage report
 	@echo "${INFO} Running tests with coverage... 🧪"
-	@uv run pytest src/tests --cov=litestar_asyncapi --cov-branch --cov-report=term-missing --cov-fail-under=80
+	@uv run pytest -n auto --maxprocesses=8 src/tests --cov=litestar_asyncapi --cov-branch --cov-report=term-missing --cov-fail-under=90
 	@uv run coverage html >/dev/null 2>&1
 	@uv run coverage xml >/dev/null 2>&1
 	@echo "${OK} Coverage report generated 🧪"
@@ -231,14 +231,14 @@ mypy:                                              ## Run mypy
 	@uv run mypy
 	@echo "${OK} Mypy checks passed ✨"
 
-.PHONY: pyright
-pyright:                                           ## Run pyright
-	@echo "${INFO} Running pyright... 🔍"
-	@uv run pyright
-	@echo "${OK} Pyright checks passed ✨"
+.PHONY: zuban
+zuban:                                             ## Run zuban
+	@echo "${INFO} Running zuban... 🔍"
+	@uv run zuban check
+	@echo "${OK} Zuban checks passed ✨"
 
 .PHONY: type-check
-type-check: mypy pyright                           ## Run all type checking
+type-check: mypy zuban                             ## Run all type checking
 
 # -----------------------------------------------------------------------------
 # Linting and Formatting
@@ -353,7 +353,7 @@ installed-test:                                    ## Test a built wheel outside
 	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then framework='litestar>=2.25.0,<3'; fi; \
 	if [ "$(LITESTAR_BOUNDARY)" = v3 ]; then framework='litestar @ $(LITESTAR_V3_SOURCE)'; fi; \
 	uv pip install --python "$$workdir/.venv/bin/python" "$$wheel" "$$framework"; \
-	(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -c 'import sys; from pathlib import Path; from importlib.metadata import version; import litestar_asyncapi; import litestar_asyncapi._compat as compat; from litestar import Litestar; from litestar_asyncapi import AsyncAPIPlugin; assert Path(litestar_asyncapi.__file__).is_relative_to(sys.prefix); assert compat.IS_LITESTAR_V2 or "litestar_asyncapi._v2" not in sys.modules; plugin = AsyncAPIPlugin(); assert plugin.get_asyncapi_document(Litestar(plugins=[plugin]))["asyncapi"] == "3.1.0"; print("Minimal installed wheel:", sys.version, "Litestar", version("litestar"), litestar_asyncapi.__file__)'); \
+	(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -c 'import sys; from pathlib import Path; from importlib.metadata import version; import litestar_asyncapi; import litestar_asyncapi._compat as compat; from litestar import Litestar; from litestar_asyncapi import AsyncAPIPlugin; assert Path(litestar_asyncapi.__file__).is_relative_to(sys.prefix); assert compat.IS_LITESTAR_V2 or "litestar_asyncapi._v2" not in sys.modules; assert not ({"click", "rich", "uvicorn"} & set(sys.modules)); plugin = AsyncAPIPlugin(); assert plugin.get_asyncapi_document(Litestar(plugins=[plugin]))["asyncapi"] == "3.1.0"; print("Minimal installed wheel:", sys.version, "Litestar", version("litestar"), litestar_asyncapi.__file__)'); \
 	uv pip install --python "$$workdir/.venv/bin/python" -r "$$workdir/requirements.txt" "$$wheel"; \
 	if [ "$(LITESTAR_BOUNDARY)" = latest ]; then \
 		uv pip install --python "$$workdir/.venv/bin/python" --upgrade 'litestar[standard,cli,attrs,pydantic,jwt]>=2.25.0,<3'; \
@@ -364,9 +364,9 @@ installed-test:                                    ## Test a built wheel outside
 	fi; \
 	"$$workdir/.venv/bin/python" -c 'import sys; from importlib.metadata import version; resolved = version("litestar"); assert sys.argv[1] != "minimum" or resolved == "2.25.0"; assert sys.argv[1] != "v3" or resolved.startswith("3."); print("Full test dependency boundary:", sys.argv[1], resolved)' "$(LITESTAR_BOUNDARY)"; \
 	if [ "$(LITESTAR_BOUNDARY)" = v3 ]; then \
-		(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -m pytest tests -o norecursedirs=tests/fixtures -W error::litestar.utils.deprecation.LitestarDeprecationWarning -q); \
+		(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -m pytest -n auto --maxprocesses=8 tests -o norecursedirs=tests/fixtures -W error::litestar.exceptions.LitestarDeprecationWarning -q); \
 	else \
-		(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -m pytest tests -o norecursedirs=tests/fixtures -q); \
+		(cd "$$workdir" && uv run --no-project --no-sync --python .venv/bin/python python -m pytest -n auto --maxprocesses=8 tests -o norecursedirs=tests/fixtures -q); \
 	fi
 
 browser-test-installed:                            ## Open the built wheel in a real browser outside the checkout

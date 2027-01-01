@@ -6,6 +6,7 @@ from urllib.parse import quote, unquote
 from litestar.exceptions import ImproperlyConfiguredException
 
 from litestar_asyncapi._draft07 import tuple_item_keywords
+from litestar_asyncapi.asyncapi.utils import escape_pointer_token, unescape_pointer_token
 
 __all__ = ("to_asyncapi_schema",)
 
@@ -31,7 +32,7 @@ _SUPPORTED_SCHEMA_URIS = frozenset({*_DRAFT07_URIS, "https://json-schema.org/dra
 
 
 def _pointer(path: tuple[str, ...]) -> str:
-    pointer = "".join("/" + token.replace("~", "~0").replace("/", "~1") for token in path)
+    pointer = "".join("/" + escape_pointer_token(token) for token in path)
     return "#" + quote(pointer, safe="/~!$&'()*+,;=:@?")
 
 
@@ -189,9 +190,7 @@ class _Converter:
             ref = reference["$ref"]
             if ref.startswith("#/") or ref == "#":
                 tokens = (
-                    tuple(token.replace("~1", "/").replace("~0", "~") for token in unquote(ref[2:]).split("/"))
-                    if ref != "#"
-                    else ()
+                    tuple(unescape_pointer_token(token) for token in unquote(ref[2:]).split("/")) if ref != "#" else ()
                 )
                 if tokens in self.locations:
                     reference["$ref"] = _pointer(self.locations[tokens])

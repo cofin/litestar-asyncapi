@@ -61,6 +61,21 @@ def test_plugin_rejects_second_application(use_cache: bool) -> None:
         plugin.get_asyncapi_document(second)
 
 
+def test_plugin_rejects_second_application_after_weakref_collection(monkeypatch: pytest.MonkeyPatch) -> None:
+    alive = True
+
+    def expiring_ref(app: Litestar):
+        return lambda: app if alive else None
+
+    monkeypatch.setattr(core_module, "make_app_ref", expiring_ref)
+    plugin = AsyncAPIPlugin()
+    first = Litestar([])
+    plugin.get_asyncapi(first)
+    alive = False
+    with pytest.raises(ImproperlyConfiguredException, match="one application"):
+        plugin.get_asyncapi_document(Litestar([]))
+
+
 @pytest.mark.parametrize("use_cache", [False, True])
 def test_all_document_accessors_are_defensive_and_clear_preserves_binding(use_cache: bool) -> None:
     plugin = AsyncAPIPlugin(
@@ -156,7 +171,8 @@ def test_plugin_hierarchy_slots_and_dynamic_route_invalidation() -> None:
     assert set(updated_schema["channels"]) == registered_ws_paths
     if IS_LITESTAR_V2:
         assert set(updated_schema["channels"]) == {"/initial", "/dynamic"}
-    assert plugin._app is app
+    assert plugin._app_ref is not None
+    assert plugin._app_ref() is app
 
 
 def test_configured_topics_lookup_handles_subclasses_and_pluginless_apps() -> None:

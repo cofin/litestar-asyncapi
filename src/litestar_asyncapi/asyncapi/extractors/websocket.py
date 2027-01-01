@@ -13,6 +13,7 @@ from litestar_asyncapi._compat import (
     handler_path_parameters,
     kwarg_default,
     should_include_handler,
+    unwrap_optional_field,
     websocket_content_type,
     websocket_handler_name,
     websocket_payload,
@@ -135,11 +136,7 @@ def _path_parameters_to_parameters(
             ]
             examples = extracted_examples or None
 
-        target_field = field_def
-        if field_def.is_optional:
-            non_null = [inner for inner in field_def.inner_types if not inner.is_none_type]
-            if len(non_null) == 1:
-                target_field = non_null[0]
+        target_field = unwrap_optional_field(field_def)
 
         enum_values: list[str] | None = None
         if kwarg is not None and kwarg.enum is not None:

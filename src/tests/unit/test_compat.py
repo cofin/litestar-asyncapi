@@ -1,8 +1,10 @@
 """Unit tests for the Litestar-3-first compatibility facade."""
 
+import logging
 import sys
 from collections.abc import AsyncGenerator
 from dataclasses import MISSING, dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -28,11 +30,15 @@ from litestar_asyncapi._compat import (
     IS_LITESTAR_V2,
     DTOPayload,
     create_schema_creator,
+    create_static_assets_router,
     finalize_component_schemas,
     handler_data_dto,
     handler_return_dto,
     handler_type_encoders,
+    is_handler_registered,
     is_undefined_default,
+    make_app_ref,
+    unwrap_optional_field,
     websocket_handler_callback,
     websocket_handler_name,
 )
@@ -341,3 +347,66 @@ def test_is_undefined_default_never_treats_none_as_undefined(monkeypatch: pytest
     monkeypatch.setitem(sys.modules, "pydantic_core", SimpleNamespace())
     monkeypatch.setitem(sys.modules, "attrs", SimpleNamespace())
     assert is_undefined_default(None, app) is False
+
+
+@pytest.mark.parametrize(
+    ("raw_key", "expected"),
+    [
+        ("ref", "$ref"),
+        ("param_in", "in"),
+        ("schema_not", "not"),
+        ("schema_if", "if"),
+        ("schema_else", "else"),
+        ("min_length", "minLength"),
+        ("type", "type"),
+    ],
+)
+def test_normalize_openapi_key(raw_key: str, expected: str) -> None:
+    assert compat_module._normalize_openapi_key(raw_key) == expected
+
+
+def test_unwrap_optional_field_handles_single_union_and_plain() -> None:
+    optional_str = FieldDefinition.from_annotation(str | None)
+    assert unwrap_optional_field(optional_str).annotation is str
+
+    multi_union = FieldDefinition.from_annotation(str | int | None)
+    assert unwrap_optional_field(multi_union) is multi_union
+
+    plain_int = FieldDefinition.from_annotation(int)
+    assert unwrap_optional_field(plain_int) is plain_int
+
+
+def test_make_app_ref_and_is_handler_registered() -> None:
+    @websocket_listener("/reg")
+    async def reg(data: str) -> str:
+        return data
+
+    assert is_handler_registered(reg) is False
+    app = Litestar([reg])
+    registered = next(route.route_handler for route in app.routes if isinstance(route, WebSocketRoute))
+    assert is_handler_registered(registered) is True
+    assert make_app_ref(app)() is app
+
+
+def test_create_static_assets_router_passes_expected_flags(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_create(path: str, *, directories: list[Path], name: str, **kwargs: Any) -> object:
+        captured.update(path=path, directories=directories, name=name, kwargs=kwargs)
+        return object()
+
+    monkeypatch.setattr(compat_module, "create_static_files_router", fake_create)
+    monkeypatch.setattr(compat_module, "_STATIC_ROUTER_PARAMS", frozenset({"allow_symlinks_outside_directory"}))
+    create_static_assets_router("/assets", tmp_path, name="asyncapi:assets")
+    assert captured["kwargs"] == {"include_in_schema": False, "allow_symlinks_outside_directory": False}
+
+    monkeypatch.setattr(compat_module, "_STATIC_ROUTER_PARAMS", frozenset({"resolve_symlinks"}))
+    create_static_assets_router("/assets", tmp_path, name="asyncapi:assets")
+    assert captured["kwargs"] == {"include_in_schema": False}
+
+
+def test_resolve_schema_node_logs_debug_on_missing_reference(caplog: pytest.LogCaptureFixture) -> None:
+    creator = create_schema_creator(Litestar([]))
+    with caplog.at_level(logging.DEBUG, logger="litestar_asyncapi._compat"):
+        assert compat_module._resolve_schema_node(Reference(ref="#/components/schemas/Missing"), creator) is None
+    assert "Missing" in caplog.text

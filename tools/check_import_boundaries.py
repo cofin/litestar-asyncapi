@@ -16,7 +16,9 @@ FORBIDDEN_EAGER_MODULES: tuple[str, ...] = (
     "polyfactory",
     "pydantic",
     "pytest",
+    "rich",
     "rich_click",
+    "uvicorn",
 )
 FORBIDDEN_CLI_EAGER_MODULES: tuple[str, ...] = ("attrs", "faker", "polyfactory", "pydantic", "pytest")
 

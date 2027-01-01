@@ -66,7 +66,7 @@ Every pull request must pass the CI suite before merge:
 
 - **quality job**: Single consolidated CI job running ``prek`` hooks (``ruff``,
   ``codespell``, ``ensure-dunder-all``, AST/TOML/YAML checks), ``mypy --strict``,
-  ``pyright``, ``slotscheck``, ``import-boundaries``,
+  ``zuban``, ``slotscheck``, ``import-boundaries``,
   ``validate-pep723``, ``scan-docstrings``, and
   ``zizmor --strict-collection .github/workflows``.
 - **pytest**: Passing tests against minimum (``litestar==2.25.0``) and latest

@@ -1,6 +1,7 @@
 import warnings
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from litestar import Request
 from litestar.channels import ChannelsPlugin
@@ -12,22 +13,26 @@ from litestar.params import FromPath
 from litestar.plugins import CLIPlugin, InitPlugin, ReceiveRoutePlugin
 from litestar.response import Response
 from litestar.router import Router
-from litestar.static_files import create_static_files_router
 from litestar.status_codes import HTTP_404_NOT_FOUND
 from litestar.utils.path import normalize_path
 
 from litestar_asyncapi._compat import (
     ChannelsPluginTopics,
-    ConfigurablePlugin,  # pyright: ignore[reportAttributeAccessIssue]
+    ConfigurablePlugin,
+    PluginConfig,
     channels_plugin_topics,
+    create_static_assets_router,
     handler_type_encoders,
+    make_app_ref,
 )
 from litestar_asyncapi.asyncapi.serialization import normalize_json_document
-from litestar_asyncapi.config import AsyncAPIConfig, AsyncAPIRouteConfig
+from litestar_asyncapi.config import AsyncAPIConfig
 from litestar_asyncapi.docs import asset_directory, renderer_name
 from litestar_asyncapi.plugins.renderers import AsyncAPIUIRenderPlugin
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from click import Group
     from litestar import Litestar
     from litestar.config.app import AppConfig
@@ -36,7 +41,7 @@ if TYPE_CHECKING:
     from litestar_asyncapi.plugins.renderers import AsyncAPIRenderPlugin
     from litestar_asyncapi.spec import AsyncAPI
 
-__all__ = ("AsyncAPIPlugin",)
+__all__ = ("AsyncAPIPlugin", "AsyncAPIRouteConfig")
 
 _NOT_FOUND_HTML: Final[bytes] = b"""
     <!DOCTYPE html>
@@ -66,7 +71,7 @@ def _handle_docs_path_not_found(path: FromPath[str]) -> Response[bytes]:
     return Response(_NOT_FOUND_HTML, media_type=MediaType.HTML, status_code=HTTP_404_NOT_FOUND)
 
 
-class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlugin[AsyncAPIRouteConfig]):
+class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlugin["AsyncAPIRouteConfig"]):
     """Generate the application's AsyncAPI document and serve its documentation routes.
 
     One instance belongs to one application, and an application accepts one instance.
@@ -75,11 +80,20 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         config: Plugin configuration; defaults to ``AsyncAPIConfig()``.
     """
 
-    __slots__ = ("_app", "_cached_asyncapi", "_cached_document", "_cached_json", "_channels_topics", "_config")
+    __slots__ = (
+        "_app_bound",
+        "_app_ref",
+        "_cached_asyncapi",
+        "_cached_document",
+        "_cached_json",
+        "_channels_topics",
+        "_config",
+    )
 
     def __init__(self, config: AsyncAPIConfig | None = None) -> None:
-        self._config = config or AsyncAPIConfig()
-        self._app: Litestar | None = None
+        self._config: AsyncAPIConfig = config or AsyncAPIConfig()
+        self._app_bound: bool = False
+        self._app_ref: Callable[[], Litestar | None] | None = None
         self._cached_json: bytes | None = None
         self._cached_asyncapi: AsyncAPI | None = None
         self._cached_document: dict[str, Any] | None = None
@@ -111,9 +125,10 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         self.clear_cache()
 
     def _get_document(self, app: "Litestar") -> tuple["AsyncAPI", dict[str, Any], bytes]:
-        if self._app is None:
-            self._app = app
-        elif self._app is not app:
+        if not self._app_bound:
+            self._app_ref = make_app_ref(app)
+            self._app_bound = True
+        elif self._app_ref is None or self._app_ref() is not app:
             message = (
                 "An AsyncAPIPlugin instance belongs to one application; create a separate plugin for each application"
             )
@@ -186,7 +201,7 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
             name = renderer_name(plugin)
             key = name.removeprefix("asyncapi:")
             names[key] = name
-        router.register(create_static_files_router("/assets", directories=[asset_directory()], name=names["assets"]))
+        router.register(create_static_assets_router("/assets", asset_directory(), name=names["assets"]))
 
         def create_handler(plugin: "AsyncAPIRenderPlugin") -> "HTTPRouteHandler":
             paths = list(plugin.paths)
@@ -236,8 +251,10 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
 
         This method is called during Litestar application initialization.
         Snapshots the topics configured on every ``ChannelsPlugin`` so runtime subscriptions never
-        reach the document, and registers docs routes when enabled. Documentation route names are
-        fixed, so an application accepts exactly one AsyncAPIPlugin.
+        reach the document, and registers docs routes when enabled. Register ``AsyncAPIPlugin``
+        after any ``InitPlugin`` that appends a ``ChannelsPlugin`` dynamically during
+        ``on_app_init``. Documentation route names are fixed, so an application accepts exactly one
+        ``AsyncAPIPlugin``.
 
         Args:
             app_config: The Litestar application configuration.
@@ -267,4 +284,21 @@ class AsyncAPIPlugin(InitPlugin, CLIPlugin, ReceiveRoutePlugin, ConfigurablePlug
         return app_config
 
 
-AsyncAPIRouteConfig.plugin_class = AsyncAPIPlugin
+@dataclass(slots=True, frozen=True)
+class AsyncAPIRouteConfig(PluginConfig):
+    """Route- and layer-scoped AsyncAPI configuration for Litestar 3 ``plugin_configs``."""
+
+    plugin_class: ClassVar[type[Any]] = AsyncAPIPlugin
+    include_in_schema: bool | None = None
+    """Whether matching routes appear in the generated AsyncAPI document; ``None`` inherits outer layers."""
+
+    def merge(self, outer: Any) -> "AsyncAPIRouteConfig":
+        """Merge an outer layer configuration with this layer, preferring explicit inner values."""
+        if self.include_in_schema is not None or not isinstance(outer, AsyncAPIRouteConfig):
+            return self
+        return outer
+
+    def alters_schema(self, mode: Any) -> bool:
+        """Report that route visibility configuration never alters component payload schemas."""
+        del mode
+        return False

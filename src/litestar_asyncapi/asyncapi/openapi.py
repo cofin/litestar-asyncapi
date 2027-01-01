@@ -134,7 +134,7 @@ def inherited_security_schemes(
     if openapi is None:
         return {}
     components: list[Any] = []
-    if openapi.components is not None:
+    if openapi.components:
         components.extend(openapi.components if isinstance(openapi.components, list) else [openapi.components])
     for plugin in plugins:
         getter = getattr(plugin, "get_openapi_components", None)

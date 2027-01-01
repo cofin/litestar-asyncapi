@@ -2,11 +2,13 @@ import contextlib
 import functools
 import importlib
 import inspect
+import logging
 import operator
 import sys
+import weakref
+from collections.abc import Callable
 from dataclasses import MISSING, dataclass, replace
 from enum import Enum
-from functools import lru_cache
 from inspect import getclosurevars, unwrap
 from random import Random
 from types import ModuleType, SimpleNamespace, UnionType
@@ -26,10 +28,10 @@ from litestar.handlers.websocket_handlers.listener import WebsocketListener, Web
 from litestar.handlers.websocket_handlers.stream import WebSocketStreamHandler
 from litestar.openapi.spec import Example, Reference, Schema
 from litestar.openapi.spec.base import BaseSchemaObject
-from litestar.openapi.spec.base import _normalize_key as _native_normalize_key
 from litestar.openapi.spec.enums import OpenAPIType
 from litestar.params import KwargDefinition
 from litestar.plugins import OpenAPISchemaPlugin
+from litestar.static_files import create_static_files_router
 from litestar.types import Empty
 from litestar.typing import FieldDefinition
 from litestar.utils.sync import AsyncCallable
@@ -41,10 +43,13 @@ except ImportError:
     _StructSchemaPlugin = ()
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from litestar.router import Router
     from litestar.types.internal_types import PathParameterDefinition
 
 try:
-    from litestar.plugins import ConfigurablePlugin, PluginConfig  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    from litestar.plugins import ConfigurablePlugin, PluginConfig  # type: ignore[attr-defined]
 except ImportError:
     from litestar_asyncapi._v2 import ConfigurablePlugin, PluginConfig  # type: ignore[assignment]
 
@@ -56,8 +61,8 @@ __all__ = (
     "PluginConfig",
     "channels_plugin_topics",
     "create_schema_creator",
+    "create_static_assets_router",
     "declared_schema_examples",
-    "default_app",
     "example_value",
     "finalize_component_schemas",
     "generated_channels_mode",
@@ -68,14 +73,17 @@ __all__ = (
     "handler_return_dto",
     "handler_signature_namespace",
     "handler_type_encoders",
+    "is_handler_registered",
     "is_undefined_default",
     "iter_channels_plugins",
     "kwarg_default",
+    "make_app_ref",
     "missing_dependency",
     "normalize_schema",
     "resolve_annotation",
     "schema_creator_for_mode",
     "should_include_handler",
+    "unwrap_optional_field",
     "websocket_content_type",
     "websocket_handler_callback",
     "websocket_handler_name",
@@ -83,12 +91,15 @@ __all__ = (
     "websocket_signature",
 )
 
+logger = logging.getLogger(__name__)
+
 IS_LITESTAR_V2: Final[bool] = hasattr(BaseRouteHandler, "ownership_layers")
 _v2_module: ModuleType | None = None
 if IS_LITESTAR_V2:
     from litestar_asyncapi import _v2 as _v2_module
 
 _SCHEMA_CREATOR_PARAMS: Final[frozenset[str]] = frozenset(inspect.signature(SchemaCreator.__init__).parameters)
+_STATIC_ROUTER_PARAMS: Final[frozenset[str]] = frozenset(inspect.signature(create_static_files_router).parameters)
 _HAS_PROCESS_SCHEMA_RESULT: Final[bool] = hasattr(SchemaCreator, "process_schema_result")
 _HAS_APPLY_USE_SITE_METADATA: Final[bool] = hasattr(SchemaCreator, "_apply_use_site_metadata")
 _JSON_SCHEMA_SUBSCHEMA_MAPPINGS: Final[tuple[tuple[str, str], ...]] = (
@@ -134,17 +145,42 @@ def missing_dependency(package: str, *, extra: str) -> MissingDependencyExceptio
     return _AsyncAPIMissingDependencyException(package, extra=extra)
 
 
-@lru_cache(maxsize=1)
-def default_app() -> Litestar:
-    """Return a shared empty ``Litestar`` instance for standalone schema and example helpers."""
-    return Litestar([])
+def make_app_ref(app: Litestar) -> Callable[[], Litestar | None]:
+    """Return a weak reference to ``app`` when supported, else a strong-reference fallback."""
+    try:
+        return weakref.ref(app)
+    except TypeError:
+        return lambda: app
+
+
+def is_handler_registered(handler: Any) -> bool:
+    """Return whether a route handler has already been registered on an application."""
+    if _v2_module is not None:
+        return cast("bool", _v2_module.is_handler_registered(handler))
+    return hasattr(handler, "_injection_setup")
+
+
+def create_static_assets_router(path: str, directory: "Path", *, name: str) -> "Router":
+    """Create a static files router with explicit schema exclusion and safe symlink handling."""
+    kwargs: dict[str, Any] = {"include_in_schema": False}
+    if "allow_symlinks_outside_directory" in _STATIC_ROUTER_PARAMS:
+        kwargs["allow_symlinks_outside_directory"] = False
+    return create_static_files_router(path, directories=[directory], name=name, **kwargs)
+
+
+def unwrap_optional_field(field: FieldDefinition) -> FieldDefinition:
+    """Return the sole non-null inner field for a single-member ``Optional``, else ``field``."""
+    if not field.is_optional:
+        return field
+    non_null = [inner for inner in field.inner_types if not inner.is_none_type]
+    return non_null[0] if len(non_null) == 1 else field
 
 
 def should_include_handler(handler: Any) -> bool:
     """Return whether a route handler should appear in the AsyncAPI document."""
     if _v2_module is not None:
         return cast("bool", _v2_module.should_include_handler(handler))
-    from litestar_asyncapi.config import AsyncAPIRouteConfig
+    from litestar_asyncapi.plugins.core import AsyncAPIRouteConfig
 
     for plugin_config in getattr(handler, "plugin_configs", ()):
         if isinstance(plugin_config, AsyncAPIRouteConfig) and plugin_config.include_in_schema is not None:
@@ -283,6 +319,11 @@ class _SchemaCreator(SchemaCreator):
         else:
             self.null_fields = {}
             self._null_schemas = {}
+
+    @property
+    def active_signature_namespace(self) -> dict[str, Any]:
+        """Return the resolved signature namespace attached to this creator."""
+        return self._signature_namespace
 
     def _record_field_metadata(self, field: FieldDefinition, schema: Schema) -> None:
         """Record explicit null defaults and keep zero-valued bounds that native truthiness checks drop."""
@@ -433,6 +474,12 @@ def _plugin_configs_number(
     )
 
 
+def _merge_signature_namespace(app: Litestar, route_handler: Any = None) -> dict[str, Any]:
+    if route_handler is None:
+        return dict(app.signature_namespace)
+    return {**app.signature_namespace, **handler_signature_namespace(route_handler)}
+
+
 def create_schema_creator(app: Litestar) -> _SchemaCreator:
     """Create an isolated native registry using the application's schema plugins."""
     registry = _SchemaRegistry()
@@ -442,22 +489,8 @@ def create_schema_creator(app: Litestar) -> _SchemaCreator:
         "generate_examples": False,
         "signature_namespace": app.signature_namespace,
     }
-    if "prefer_alias" in _SCHEMA_CREATOR_PARAMS:
-        prefer_alias = True
-        try:
-            from litestar.plugins.pydantic import PydanticSchemaPlugin
-        except (ImportError, MissingDependencyException):
-            pass
-        else:
-            prefer_alias = next(
-                (
-                    getattr(plugin, "prefer_alias", True)
-                    for plugin in app.plugins.openapi
-                    if isinstance(plugin, PydanticSchemaPlugin)
-                ),
-                True,
-            )
-        kwargs["prefer_alias"] = prefer_alias
+    if "prefer_alias" in _SCHEMA_CREATOR_PARAMS and _v2_module is not None:
+        kwargs["prefer_alias"] = _v2_module.pydantic_prefer_alias(app)
     type_plugins: tuple[Any, ...] = ()
     if "type_plugins" in _SCHEMA_CREATOR_PARAMS:
         type_plugin_cls = getattr(litestar_plugins, "TypePlugin", None)
@@ -482,23 +515,26 @@ def schema_creator_for_mode(
     creator: _SchemaCreator, app: Litestar, mode: str, *, route_handler: Any = None
 ) -> _SchemaCreator:
     """Return a creator sharing ``creator.schema_registry`` configured for ``mode`` and ``route_handler``."""
-    signature_namespace = (
-        {**app.signature_namespace, **handler_signature_namespace(route_handler)}
-        if route_handler is not None
-        else app.signature_namespace
-    )
+    signature_namespace = _merge_signature_namespace(app, route_handler)
     if "schema_mode" not in _SCHEMA_CREATOR_PARAMS:
-        if route_handler is None or signature_namespace == creator._signature_namespace:
+        if route_handler is None or signature_namespace == creator.active_signature_namespace:
             return creator
-        v2_kwargs: dict[str, Any] = {
-            "plugins": creator.plugins,
-            "schema_registry": creator.schema_registry,
-            "generate_examples": False,
-            "signature_namespace": signature_namespace,
-        }
-        if "prefer_alias" in _SCHEMA_CREATOR_PARAMS:
-            v2_kwargs["prefer_alias"] = getattr(creator, "prefer_alias", True)
-        return _SchemaCreator(**v2_kwargs)
+        if _v2_module is not None:
+            return cast(
+                "_SchemaCreator",
+                _v2_module.schema_creator_for_v2(
+                    creator,
+                    creator_cls=_SchemaCreator,
+                    signature_namespace=signature_namespace,
+                    params=_SCHEMA_CREATOR_PARAMS,
+                ),
+            )
+        return _SchemaCreator(
+            plugins=creator.plugins,
+            schema_registry=creator.schema_registry,
+            generate_examples=False,
+            signature_namespace=signature_namespace,
+        )
 
     plugin_configs = (
         getattr(route_handler, "plugin_configs", ())
@@ -534,7 +570,6 @@ def schema_creator_for_mode(
     if callable(replace_fn):
         replaced = replace_fn(**changes)
         if isinstance(replaced, _SchemaCreator):
-            replaced._signature_namespace = signature_namespace
             return replaced
 
     fallback_kwargs: dict[str, Any] = {
@@ -557,16 +592,23 @@ def finalize_component_schemas(creator: _SchemaCreator) -> dict[str, Any]:
 def resolve_annotation(annotation: Any, app: Litestar, *, route_handler: Any = None) -> FieldDefinition:
     """Resolve direct annotation names through the handler and application signature namespaces."""
     if isinstance(annotation, str):
-        namespace = (
-            {**app.signature_namespace, **handler_signature_namespace(route_handler)}
-            if route_handler is not None
-            else app.signature_namespace
-        )
+        namespace = _merge_signature_namespace(app, route_handler)
         annotation = namespace.get(annotation, annotation)
         if isinstance(annotation, str):
             message = f"Unresolved payload annotation {annotation!r} in application signature namespace"
             raise TypeError(message)
     return annotation if isinstance(annotation, FieldDefinition) else FieldDefinition.from_annotation(annotation)
+
+
+def _normalize_openapi_key(key: str) -> str:
+    if key.endswith("_in"):
+        return "in"
+    if key.startswith("schema_"):
+        return key.removeprefix("schema_")
+    if "_" in key:
+        first, *rest = key.split("_")
+        return first + "".join(component.title() for component in rest)
+    return "$ref" if key == "ref" else key
 
 
 def _normalize_field_key(field: Any) -> str:
@@ -576,7 +618,7 @@ def _normalize_field_key(field: Any) -> str:
             msg = 'metadata["alias"] must be a str'
             raise TypeError(msg)
         return alias
-    return str(_native_normalize_key(field.name))
+    return _normalize_openapi_key(field.name)
 
 
 def normalize_schema(value: Any, null_fields: dict[int, set[str]] | None = None) -> Any:
@@ -603,6 +645,7 @@ def _resolve_schema_node(node: Schema | Reference, creator: _SchemaCreator) -> S
     try:
         return creator.schema_registry.from_reference(node).schema
     except (ImproperlyConfiguredException, KeyError):
+        logger.debug("Skipping unresolved schema reference %r during example lookup", node.ref, exc_info=True)
         return None
 
 
@@ -625,9 +668,9 @@ def declared_schema_examples(field: FieldDefinition, creator: _SchemaCreator) ->
             return list(native.examples)
         if native.example is not None:
             return [native.example]
-    members = [inner for inner in field.inner_types if not inner.is_none_type] if field.is_optional else []
-    if len(members) == 1:
-        return declared_schema_examples(members[0], creator)
+    unwrapped = unwrap_optional_field(field)
+    if unwrapped is not field:
+        return declared_schema_examples(unwrapped, creator)
     target = field.annotation
     while True:
         if hasattr(target, "__supertype__"):
@@ -834,11 +877,7 @@ def websocket_content_type(handler: Any, field: FieldDefinition, *, sending: boo
     """Describe native logical serialization separately from text/binary frame carriage."""
     if (handler_return_dto(handler) if sending else handler_data_dto(handler)) is not None:
         return "application/json"
-    target = field
-    if sending and isinstance(handler, WebsocketListenerRouteHandler) and field.is_optional:
-        non_null = [inner for inner in field.inner_types if not inner.is_none_type]
-        if len(non_null) == 1:
-            target = non_null[0]
+    target = unwrap_optional_field(field) if sending and isinstance(handler, WebsocketListenerRouteHandler) else field
     if target.annotation is str:
         return "text/plain"
     if target.annotation is bytes:
