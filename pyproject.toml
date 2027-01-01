@@ -21,7 +21,6 @@ classifiers = [
 ]
 dependencies = [
   "litestar>=2.25.0",
-  "msgspec>=0.19.0",
 ]
 description = "AsyncAPI plugin for Litestar"
 keywords = ["litestar", "asyncapi", "async", "api", "documentation"]
@@ -30,13 +29,13 @@ license-files = ["LICENSE"]
 name = "litestar-asyncapi"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.5.0"
+version = "0.6.0"
 
 [project.optional-dependencies]
 cli = ["click"]
-examples = ["polyfactory>=2.6.3", "faker"]
+examples = ["polyfactory>=2.6.3"]
 yaml = ["pyyaml"]
-all = ["click", "polyfactory>=2.6.3", "faker", "pyyaml"]
+all = ["click", "polyfactory>=2.6.3", "pyyaml"]
 
 [project.urls]
 Changelog = "https://github.com/cofin/litestar-asyncapi/releases/"
@@ -126,7 +125,7 @@ lint = [
   "mypy>=1.13.0",
   "packaging",
   "prek>=0.4.11",
-  "ruff>=0.7.1",
+  "ruff>=0.17.7",
   "slotscheck>=0.16.5",
   "zizmor>=1.33.0",
   "zuban>=0.11.0",
@@ -134,7 +133,6 @@ lint = [
 tests = [
   "litestar[standard,cli,attrs,pydantic,jwt]",
   "coverage[toml]",
-  "faker",
   "httpx",
   "polyfactory>=2.6.3",
   "pytest",
@@ -197,7 +195,7 @@ source = ["src/litestar_asyncapi"]
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.5.0"
+current_version = "0.6.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"
@@ -250,7 +248,7 @@ version = "{current_version}"
 [tool.ruff]
 extend-exclude = [".agents", "docs/_build", "node_modules"]
 line-length = 120
-src = ["src"]
+src = ["src", "docs", "tools"]
 target-version = "py311"
 
 [tool.ruff.format]
@@ -260,11 +258,11 @@ preview = true
 skip-magic-trailing-comma = true
 
 [tool.ruff.lint]
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 fixable = ["ALL"]
 ignore = [
-  "A003",
-  "A005",
-  "B010",
+  "ANN401",
+  "C901",
   "COM812",
   "CPY001",
   "D100",
@@ -273,33 +271,19 @@ ignore = [
   "D103",
   "D104",
   "D105",
-  "D106",
   "D107",
-  "D202",
-  "D205",
-  "D415",
+  "D203",
+  "D213",
   "E501",
-  "ISC001",
-  "ANN401",
   "FBT",
+  "ISC001",
   "PLR0912",
   "PLR0913",
-  "PLW2901",
-  "TD",
-  "ARG001",
-  "ARG002",
-  "ARG003",
-  "FIX",
-  "PERF203",
-  "PD011",
-  "C901",
-  "TC002",
-  "RUF012",
 ]
 select = ["ALL"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["litestar_asyncapi", "tests"]
+known-first-party = ["litestar_asyncapi", "tests", "tools"]
 split-on-trailing-comma = false
 
 [tool.ruff.lint.pydocstyle]
@@ -309,14 +293,14 @@ convention = "google"
 ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"__future__.annotations".msg = "Litestar resolves annotations at runtime; postponed evaluation breaks signature and schema resolution."
+"__future__.annotations".msg = "Do not use `from __future__ import annotations`; quote TYPE_CHECKING-only annotations instead."
 
 [tool.ruff.lint.per-file-ignores]
 "tools/frontend/tests/*.py" = ["INP001"]
 "tools/frontend/tests/distribution.py" = ["S101", "T201"]
 "src/litestar_asyncapi/_compat.py" = ["PLC0415", "SLF001", "S311"]
 "docs/conf.py" = ["A001", "E402", "INP001"]
-"docs/**/*.py" = ["A", "B", "D", "ERA", "S"]
+"docs/**/*.py" = ["A", "ARG", "B", "D", "ERA", "S"]
 "src/litestar_asyncapi/spec/enums.py" = ["S105"]
 "src/litestar_asyncapi/config.py" = ["PLC0415"]
 "src/litestar_asyncapi/plugins/*.py" = ["PLC0415"]

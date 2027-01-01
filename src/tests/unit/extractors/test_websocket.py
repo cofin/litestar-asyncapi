@@ -3,7 +3,7 @@
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal
 
 import pytest
 from litestar import Controller, Litestar, Router, WebSocket, websocket, websocket_listener
@@ -40,7 +40,7 @@ def test_websocket_routes_are_discovered() -> None:
 def test_websocket_visibility_honors_layered_opt() -> None:
     class HiddenController(Controller):
         path = "/ctrl"
-        opt = {"include_in_schema": False}
+        opt: ClassVar[dict[str, Any]] = {"include_in_schema": False}
 
         @websocket_listener("/hidden")
         async def hidden_ctrl(self, data: str) -> None:
@@ -82,7 +82,7 @@ def test_websocket_visibility_honors_layered_opt() -> None:
 def test_websocket_visibility_honors_v3_plugin_configs() -> None:
     class HiddenController(Controller):
         path = "/ctrl"
-        plugin_configs = [AsyncAPIRouteConfig(include_in_schema=False)]
+        plugin_configs: ClassVar[list[AsyncAPIRouteConfig]] = [AsyncAPIRouteConfig(include_in_schema=False)]
 
         @websocket_listener("/hidden")
         async def hidden_ctrl(self, data: str) -> None:

@@ -782,15 +782,15 @@ wheels = [
 
 [[package]]
 name = "httpcore2"
-version = "2.18.1"
+version = "2.18.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h11" },
     { name = "truststore" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b0/7d/326e14a6cefea596280dabd176cdd5c3dc81eb26e5df68105b74c6015661/httpcore2-2.18.2.tar.gz", hash = "sha256:a794e9d7aecebfa87b67cb0d1b4db07eb307ffb7775c6c95c7f9de2e7b1c791d", size = 72949, upload-time = "2026-12-23T19:01:52.039Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3a/99/f09b0debe5548a1c72bda118309d664b281d463670d7afc54094e21784ab/httpcore2-2.18.1-py3-none-any.whl", hash = "sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252", size = 87299, upload-time = "2026-12-07T12:51:52.188Z" },
+    { url = "https://files.pythonhosted.org/packages/83/18/be7c49a7aa79290e42d8458b6d011d6f10f08f5d2f610fe9a35ed973cf60/httpcore2-2.18.2-py3-none-any.whl", hash = "sha256:cd1679a427a9ae15145b8c5489d38f1a2e3eaf800c6172ad5047c4eb0fececf9", size = 87423, upload-time = "2026-12-23T19:01:49.031Z" },
 ]
 
 [[package]]
@@ -909,7 +909,7 @@ wheels = [
 
 [[package]]
 name = "httpx2"
-version = "2.18.1"
+version = "2.18.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio", marker = "sys_platform != 'emscripten'" },
@@ -919,9 +919,9 @@ dependencies = [
     { name = "truststore", marker = "sys_platform != 'emscripten'" },
     { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/07/34/15ac43ec1628a2528169ae86189ebdfa59bf7987e75fe3060a858f3c0902/httpx2-2.18.1.tar.gz", hash = "sha256:f88c9d269efd0b6ee4a8e646a58d2729e91deca8573c99b735de5c9623cb58d6", size = 106142, upload-time = "2026-12-07T12:51:56.39Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/14/df83a1a4c537d28c33ad5aaa023e3bfb8d30ba362b11786c13e3424dcf82/httpx2-2.18.2.tar.gz", hash = "sha256:2efbda213d2f2d3dc92516b7269b18f038fde2abdaaec9a57f14fa169fee22db", size = 107336, upload-time = "2026-12-23T19:01:53.317Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl", hash = "sha256:72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372", size = 99428, upload-time = "2026-12-07T12:51:53.786Z" },
+    { url = "https://files.pythonhosted.org/packages/89/cf/47238c5b6763fb4467dd13e2b5a2c17b95bf96838280421a8f9818655c9b/httpx2-2.18.2-py3-none-any.whl", hash = "sha256:fd5a5442460e9ee9ca8c20cb8a804353a6405b53ede0deb63eecc530e357acc9", size = 100319, upload-time = "2026-12-23T19:01:50.627Z" },
 ]
 
 [[package]]
@@ -1152,17 +1152,15 @@ standard = [
 
 [[package]]
 name = "litestar-asyncapi"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "litestar" },
-    { name = "msgspec" },
 ]
 
 [package.optional-dependencies]
 all = [
     { name = "click" },
-    { name = "faker" },
     { name = "polyfactory" },
     { name = "pyyaml" },
 ]
@@ -1170,7 +1168,6 @@ cli = [
     { name = "click" },
 ]
 examples = [
-    { name = "faker" },
     { name = "polyfactory" },
 ]
 yaml = [
@@ -1185,7 +1182,6 @@ dev = [
     { name = "bump-my-version" },
     { name = "codespell" },
     { name = "coverage" },
-    { name = "faker" },
     { name = "httpx" },
     { name = "litestar", extra = ["attrs", "cli", "jwt", "pydantic", "standard"] },
     { name = "mypy" },
@@ -1231,7 +1227,6 @@ lint = [
 ]
 tests = [
     { name = "coverage" },
-    { name = "faker" },
     { name = "httpx" },
     { name = "litestar", extra = ["attrs", "cli", "jwt", "pydantic", "standard"] },
     { name = "polyfactory" },
@@ -1247,10 +1242,7 @@ tests = [
 requires-dist = [
     { name = "click", marker = "extra == 'all'" },
     { name = "click", marker = "extra == 'cli'" },
-    { name = "faker", marker = "extra == 'all'" },
-    { name = "faker", marker = "extra == 'examples'" },
     { name = "litestar", specifier = ">=2.25.0" },
-    { name = "msgspec", specifier = ">=0.19.0" },
     { name = "polyfactory", marker = "extra == 'all'", specifier = ">=2.6.3" },
     { name = "polyfactory", marker = "extra == 'examples'", specifier = ">=2.6.3" },
     { name = "pyyaml", marker = "extra == 'all'" },
@@ -1264,7 +1256,6 @@ dev = [
     { name = "bump-my-version" },
     { name = "codespell" },
     { name = "coverage", extras = ["toml"] },
-    { name = "faker" },
     { name = "httpx" },
     { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt"] },
     { name = "litestar", extras = ["standard", "jwt"] },
@@ -1278,7 +1269,7 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "pyyaml" },
-    { name = "ruff", specifier = ">=0.7.1" },
+    { name = "ruff", specifier = ">=0.17.7" },
     { name = "shibuya", specifier = ">=2026.7.12" },
     { name = "slotscheck", specifier = ">=0.16.5" },
     { name = "sphinx", specifier = ">=9.0.0" },
@@ -1300,14 +1291,13 @@ lint = [
     { name = "mypy", specifier = ">=1.13.0" },
     { name = "packaging" },
     { name = "prek", specifier = ">=0.4.11" },
-    { name = "ruff", specifier = ">=0.7.1" },
+    { name = "ruff", specifier = ">=0.17.7" },
     { name = "slotscheck", specifier = ">=0.16.5" },
     { name = "zizmor", specifier = ">=1.33.0" },
     { name = "zuban", specifier = ">=0.11.0" },
 ]
 tests = [
     { name = "coverage", extras = ["toml"] },
-    { name = "faker" },
     { name = "httpx" },
     { name = "litestar", extras = ["standard", "cli", "attrs", "pydantic", "jwt"] },
     { name = "polyfactory", specifier = ">=2.6.3" },

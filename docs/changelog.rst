@@ -3,6 +3,54 @@ Changelog
 
 All notable changes to this project will be documented in this file.
 
+0.6.0
+-----
+
+Changed
+~~~~~~~
+
+- **Breaking:** Moved ``AsyncAPIRouteConfig`` into
+  ``litestar_asyncapi.plugins.core`` next to ``AsyncAPIPlugin`` and removed it
+  from ``litestar_asyncapi.config``; import ``AsyncAPIRouteConfig`` from
+  ``litestar_asyncapi`` or ``litestar_asyncapi.plugins``
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Stored ``AsyncAPIPlugin``'s bound application through a weak reference on
+  Litestar 3 (with a strong-reference fallback on Litestar 2) plus a bound flag
+  so collected applications do not allow rebinding, and removed the module-level
+  ``@lru_cache`` on ``default_app()``
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Replaced the private ``litestar.openapi.spec.base._normalize_key`` import
+  with a local helper, moved Litestar 2 ``PydanticSchemaPlugin`` alias and
+  schema-creator fallbacks into ``litestar_asyncapi._v2``, and replaced stdlib
+  ``json`` in ``asyncapi.generator`` with ``encode_canonical_json`` backed by
+  ``msgspec`` (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Passed ``include_in_schema=False`` and, on Litestar 3,
+  ``allow_symlinks_outside_directory=False`` when creating the UI static assets
+  router (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Narrowed the ``examples`` and ``all`` optional extras by removing ``faker``
+  (already required by ``polyfactory``) while keeping ``pyyaml`` optional for
+  Litestar 3 compatibility, switched secondary static type checking from
+  ``pyright`` to ``zuban``, aligned Ruff lint rules, moved ``pytest-xdist``
+  flags out of default ``addopts``, raised the branch coverage floor to 90%,
+  and refreshed locked dependencies
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+
+Fixed
+~~~~~
+
+- Rejected calling ``asyncapi_operation`` or ``asyncapi_message`` on an
+  already-registered route handler and rejected overwriting a
+  non-``AsyncAPIMetadata`` value under ``route_handler.opt["asyncapi"]`` with
+  ``ImproperlyConfiguredException``
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Logged a warning in ``litestar_asyncapi.docs`` when reading
+  ``ui/manifest.json`` fails and logged debug details when schema-reference
+  resolution misses during example lookup
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+- Made CLI optional-dependency import tests independent of ``pytest-xdist``
+  worker execution order
+  (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
+
 0.5.0
 -----
 

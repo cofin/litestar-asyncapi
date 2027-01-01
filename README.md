@@ -64,13 +64,13 @@ Requires Python 3.11 through 3.15 and Litestar `>=2.25.0` (including Litestar 3.
 
 ### Optional Extras
 
-Core document generation and JSON documentation routes require only `litestar` and `msgspec`. Install optional extras when you use the CLI, YAML output, or generated payload examples:
+Core document generation and JSON documentation routes require only `litestar`. Install optional extras when you use the CLI, YAML output, or generated payload examples:
 
 | Extra | Install Command | Purpose |
 | :--- | :--- | :--- |
 | `cli` | `uv add "litestar-asyncapi[cli]"` | Enables the `litestar asyncapi` CLI group (`click`; uses `rich-click` automatically when installed) |
 | `yaml` | `uv add "litestar-asyncapi[yaml]"` | Enables YAML docs endpoints and `--format yaml` export (`pyyaml`) |
-| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`, `faker`) |
+| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`) |
 | `all` | `uv add "litestar-asyncapi[all]"` | Installs `cli`, `yaml`, and `examples` together |
 
 ## Quickstart

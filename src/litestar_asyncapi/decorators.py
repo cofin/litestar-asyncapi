@@ -84,7 +84,6 @@ def asyncapi_operation(
     Returns:
         A decorator that updates the unregistered route handler's ``opt`` metadata in place.
     """
-
     op_action = OperationAction(OperationDefinition(action=action, security=security, traits=traits).action)
 
     def decorator(obj: T) -> T:
@@ -141,7 +140,6 @@ def asyncapi_message(
     Returns:
         A decorator that updates the unregistered route handler's ``opt`` metadata in place.
     """
-
     op_action = OperationAction(OperationDefinition(action=action).action)
     MessageDefinition(traits=traits)
 
