@@ -1,4 +1,4 @@
-from litestar_asyncapi.plugins.core import AsyncAPIPlugin
+from litestar_asyncapi.plugins.core import AsyncAPIPlugin, AsyncAPIRouteConfig
 from litestar_asyncapi.plugins.renderers import (
     AsyncAPIRenderPlugin,
     AsyncAPIUIRenderPlugin,
@@ -6,4 +6,11 @@ from litestar_asyncapi.plugins.renderers import (
     YamlRenderPlugin,
 )
 
-__all__ = ("AsyncAPIPlugin", "AsyncAPIRenderPlugin", "AsyncAPIUIRenderPlugin", "JsonRenderPlugin", "YamlRenderPlugin")
+__all__ = (
+    "AsyncAPIPlugin",
+    "AsyncAPIRenderPlugin",
+    "AsyncAPIRouteConfig",
+    "AsyncAPIUIRenderPlugin",
+    "JsonRenderPlugin",
+    "YamlRenderPlugin",
+)

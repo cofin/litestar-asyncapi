@@ -1,11 +1,10 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from litestar.openapi.plugins import JsonRenderPlugin, YamlRenderPlugin
 from litestar.utils.path import normalize_path
 
-from litestar_asyncapi._compat import PluginConfig  # pyright: ignore[reportAttributeAccessIssue]
 from litestar_asyncapi.asyncapi.datastructures import ChannelDefinition
 from litestar_asyncapi.docs import renderer_name
 from litestar_asyncapi.spec import (
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
     from litestar.types import Dependencies, Guard
 
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
+    from litestar_asyncapi.plugins.core import AsyncAPIRouteConfig
 
 __all__ = ("AsyncAPIConfig", "AsyncAPIRouteConfig", "DocsConfig")
 
@@ -65,26 +65,6 @@ def _coerce_spec_mapping(entries: Mapping[str, Any], model_cls: type[Any]) -> di
         else:
             resolved[name] = model_cls(**value)
     return resolved
-
-
-@dataclass(slots=True, frozen=True)
-class AsyncAPIRouteConfig(PluginConfig):
-    """Route- and layer-scoped AsyncAPI configuration for Litestar 3 ``plugin_configs``."""
-
-    plugin_class: ClassVar[type[Any]]
-    include_in_schema: bool | None = None
-    """Whether matching routes appear in the generated AsyncAPI document; ``None`` inherits outer layers."""
-
-    def merge(self, outer: Any) -> "AsyncAPIRouteConfig":
-        """Merge an outer layer configuration with this layer, preferring explicit inner values."""
-        if self.include_in_schema is not None or not isinstance(outer, AsyncAPIRouteConfig):
-            return self
-        return outer
-
-    def alters_schema(self, mode: Any) -> bool:
-        """Report that route visibility configuration never alters component payload schemas."""
-        del mode
-        return False
 
 
 @dataclass(slots=True)
@@ -294,3 +274,13 @@ class AsyncAPIConfig:
             A mapping of trait name to [MessageTrait][litestar_asyncapi.spec.MessageTrait].
         """
         return cast("dict[str, MessageTrait | Reference]", _coerce_spec_mapping(self.message_traits, MessageTrait))
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily re-export ``AsyncAPIRouteConfig`` from ``litestar_asyncapi.plugins.core``."""
+    if name == "AsyncAPIRouteConfig":
+        from litestar_asyncapi.plugins.core import AsyncAPIRouteConfig
+
+        return AsyncAPIRouteConfig
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)

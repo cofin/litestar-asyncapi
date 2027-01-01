@@ -1,6 +1,7 @@
 """Escaping, manifest validation, and bootstrap safety tests for documentation UI."""
 
 import json
+import logging
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -59,16 +60,17 @@ def test_external_bootstrap_and_playground_report_errors_without_autoconnect() -
 
 
 def test_bootstrap_manifest_rejects_legacy_frontend_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_manifest_cache: None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reset_manifest_cache: None, caplog: pytest.LogCaptureFixture
 ) -> None:
     ui_dir = tmp_path / "ui"
     ui_dir.mkdir(parents=True)
     (ui_dir / "manifest.json").write_text(json.dumps({"frontend/react.ts": {"file": "react.js"}}), encoding="utf-8")
     monkeypatch.setattr(docs_module, "asset_directory", lambda: tmp_path)
     app = Litestar([], plugins=[AsyncAPIPlugin()])
-    with TestClient(app) as client:
+    with caplog.at_level(logging.WARNING, logger="litestar_asyncapi.docs"), TestClient(app) as client:
         html = client.get("/asyncapi/").text
     assert 'role="alert">Packaged documentation assets are missing.' in html
+    assert "Failed to read AsyncAPI documentation manifest" in caplog.text
     match = re.search(r'<script id="asyncapi-config" type="application/json">(.*?)</script>', html)
     assert match is not None
     assert "entryUrl" not in json.loads(match[1])

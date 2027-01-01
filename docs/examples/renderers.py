@@ -6,13 +6,15 @@
 # ///
 """Configure native renderers explicitly for AsyncAPI paths and media types."""
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from litestar import Litestar
-from litestar.enums import MediaType
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, DocsConfig
 from litestar_asyncapi.plugins import AsyncAPIUIRenderPlugin, JsonRenderPlugin, YamlRenderPlugin
+
+if TYPE_CHECKING:
+    from litestar.enums import MediaType
 
 __all__ = ("app",)
 

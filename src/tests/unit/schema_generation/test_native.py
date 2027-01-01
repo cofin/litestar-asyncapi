@@ -26,13 +26,7 @@ from typing_extensions import TypedDict
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, asyncapi_message, asyncapi_operation
 from litestar_asyncapi import _compat as compat_module
-from litestar_asyncapi._compat import (
-    IS_LITESTAR_V2,
-    _record_json_schema_nulls,
-    default_app,
-    iter_channels_plugins,
-    normalize_schema,
-)
+from litestar_asyncapi._compat import IS_LITESTAR_V2, _record_json_schema_nulls, iter_channels_plugins, normalize_schema
 from litestar_asyncapi.asyncapi.generator import AsyncAPIGenerator
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
 from litestar_asyncapi.asyncapi.schema_generation import schema as schema_module
@@ -565,7 +559,7 @@ def test_compat_boundary_and_deterministic_channels_plugin_order() -> None:
     assert iter_channels_plugins(app) == (first, second)
 
 
-def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cache() -> None:
+def test_zero_numeric_bounds_and_repeated_array_like_struct_and_fresh_standalone_app() -> None:
     class Row(msgspec.Struct, array_like=True):
         code: int
         label: str
@@ -608,7 +602,7 @@ def test_zero_numeric_bounds_and_repeated_array_like_struct_and_default_app_cach
 
     assert _component_references({"$ref": "#/components/schemas/a~1b~0c%20d"}) == {"a/b~c d"}
     second_gen = AsyncAPISchemaGenerator()
-    assert default_app() is gen._app is second_gen._app
+    assert gen._app is not second_gen._app
     assert gen._creator is not second_gen._creator
 
 

@@ -159,3 +159,27 @@ def test_operation_decorator_accepts_security_and_reply_names() -> None:
     }
     with pytest.raises(TypeError, match="security must be a list of names"):
         asyncapi_operation(action="receive", security="token")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="traits must be a list of names"):
+        asyncapi_operation(action="receive", traits="common")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="traits must be a list of names"):
+        asyncapi_message(action="receive", traits="common")  # type: ignore[arg-type]
+
+
+def test_decorators_reject_registered_handler_and_opt_collision() -> None:
+    @websocket_listener("/registered")
+    async def registered(data: str) -> str:
+        return data
+
+    app = Litestar([registered])
+    bound = next(route.route_handler for route in app.routes if route.path_format == "/registered")
+    with pytest.raises(ImproperlyConfiguredException, match="before registering"):
+        asyncapi_operation(action="receive", summary="late")(bound)
+    with pytest.raises(ImproperlyConfiguredException, match="before registering"):
+        asyncapi_message(action="receive", name="Late", payload=str)(bound)
+
+    @websocket_listener("/collision", opt={ASYNCAPI_OPT_KEY: "custom"})
+    async def colliding(data: str) -> str:
+        return data
+
+    with pytest.raises(ImproperlyConfiguredException, match="non-AsyncAPI value"):
+        asyncapi_operation(action="receive", summary="clash")(colliding)

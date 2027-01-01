@@ -56,13 +56,15 @@ these channels off with ``AsyncAPIConfig(include_channels_plugin_topics=False)``
 or all ``ChannelsPlugin`` discovery with ``include_channels_plugin=False``.
 
 Topics come from the names passed to the ``ChannelsPlugin`` constructor, read
-once at startup, so runtime subscriptions never change the document. A plugin
-with ``arbitrary_channels_allowed=True`` and no configured names adds no topic
-channels. A topic named like another channel key, or configured on two
-``ChannelsPlugin`` instances, raises ``ImproperlyConfiguredException``. An
-``AsyncAPIGenerator`` used without ``AsyncAPIPlugin`` documents no topics of a
-plugin that allows arbitrary channels, because only the plugin records the
-configured names at startup.
+once at startup, so runtime subscriptions never change the document. If another
+``InitPlugin`` appends a ``ChannelsPlugin`` dynamically during ``on_app_init``,
+place ``AsyncAPIPlugin`` after it in ``plugins=[...]`` so the startup snapshot
+sees it. A plugin with ``arbitrary_channels_allowed=True`` and no configured
+names adds no topic channels. A topic named like another channel key, or
+configured on two ``ChannelsPlugin`` instances, raises
+``ImproperlyConfiguredException``. An ``AsyncAPIGenerator`` used without
+``AsyncAPIPlugin`` documents no topics of a plugin that allows arbitrary
+channels, because only the plugin records the configured names at startup.
 
 Markers
 -------

@@ -17,11 +17,13 @@ The generated operations
 How it works
 ------------
 
-Place the AsyncAPI decorators above the Litestar route decorator. They read and
-update the route handler that the Litestar decorator creates, not the plain
-function. Every decorator names an ``action`` from the application's point of
-view: ``receive`` for messages the application accepts, ``send`` for messages it
-emits.
+Place the AsyncAPI decorators above the Litestar route decorator before
+registering the handler on an application. They read and update the
+unregistered route handler that the Litestar decorator creates, not the plain
+function; calling them on a registered route handler raises
+``ImproperlyConfiguredException``. Every decorator names an ``action`` from the
+application's point of view: ``receive`` for messages the application accepts,
+``send`` for messages it emits.
 
 ``asyncapi_operation`` declares the whole operation for one action. Its
 ``messages`` list offers several named choices, here ``Incoming`` and

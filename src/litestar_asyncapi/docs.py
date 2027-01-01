@@ -1,6 +1,7 @@
 """Named documentation links and filesystem-backed package assets."""
 
 import html
+import logging
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from litestar.openapi.plugins import OpenAPIRenderPlugin
 
 __all__ = ("asset_directory", "bootstrap_html", "renderer_name")
+
+logger = logging.getLogger(__name__)
 
 
 def renderer_name(plugin: "OpenAPIRenderPlugin") -> str:
@@ -61,8 +64,9 @@ def bootstrap_html(request: "Request[Any, Any, Any]", *, entry: str, options: di
     config = {"schemaUrl": links["json"], "entry": entry, "options": options}
     styles = ""
     if entry in {"react", "scalar"}:
+        manifest_path = asset_directory() / "ui" / "manifest.json"
         try:
-            manifest = _read_manifest(asset_directory() / "ui" / "manifest.json")
+            manifest = _read_manifest(manifest_path)
             selected = manifest[f"tools/frontend/{entry}.ts"]
             config["entryUrl"] = request.url_for(names["assets"], file_path="ui/" + selected["file"])
             pending = [selected]
@@ -80,6 +84,7 @@ def bootstrap_html(request: "Request[Any, Any, Any]", *, entry: str, options: di
                 for name in sorted(css)
             )
         except (OSError, KeyError, ValueError):
+            logger.warning("Failed to read AsyncAPI documentation manifest at %s", manifest_path, exc_info=True)
             styles = '<p role="alert">Packaged documentation assets are missing. Use the JSON download.</p>'
     encoded = (
         encode_document_json(config, handler_type_encoders(request.route_handler))

@@ -5,7 +5,7 @@ from typing import Any, TypeVar
 from litestar.exceptions import ImproperlyConfiguredException
 from litestar.handlers.base import BaseRouteHandler
 
-from litestar_asyncapi._compat import websocket_handler_name
+from litestar_asyncapi._compat import is_handler_registered, websocket_handler_name
 from litestar_asyncapi.asyncapi.datastructures import MessageDefinition, OperationDefinition, ReplyDefinition
 from litestar_asyncapi.spec import (
     CorrelationId,
@@ -43,8 +43,17 @@ def _get_route_handler(obj: object) -> BaseRouteHandler:
 
 
 def _get_or_create_metadata(route_handler: "BaseRouteHandler") -> AsyncAPIMetadata:
-    existing = route_handler.opt.get(ASYNCAPI_OPT_KEY)
-    if isinstance(existing, AsyncAPIMetadata):
+    if is_handler_registered(route_handler):
+        msg = "AsyncAPI decorators must be applied before registering the route handler on an application."
+        raise ImproperlyConfiguredException(msg)
+    if ASYNCAPI_OPT_KEY in route_handler.opt:
+        existing = route_handler.opt[ASYNCAPI_OPT_KEY]
+        if not isinstance(existing, AsyncAPIMetadata):
+            msg = (
+                f"Route handler opt[{ASYNCAPI_OPT_KEY!r}] is already set to a non-AsyncAPI value; "
+                "reserve that key for AsyncAPI decorators."
+            )
+            raise ImproperlyConfiguredException(msg)
         return existing
 
     metadata = AsyncAPIMetadata()
@@ -68,14 +77,14 @@ def asyncapi_operation(
 ) -> Callable[[T], T]:
     """Declare the operation for one action on a WebSocket or Server-Sent Event route handler.
 
-    Keyword arguments match the fields of ``OperationDefinition``; ``None`` keeps the discovered value.
-    Decorating the same handler again for the same action updates the declaration and appends messages.
+    Apply before registering the route handler on an application. Keyword arguments match the fields
+    of ``OperationDefinition``; ``None`` keeps the discovered value. Decorating the same handler
+    again for the same action updates the declaration and appends messages.
 
     Returns:
-        A decorator that mutates the Litestar route handler metadata in-place.
+        A decorator that updates the unregistered route handler's ``opt`` metadata in place.
     """
-
-    op_action = OperationAction(OperationDefinition(action=action, security=security).action)
+    op_action = OperationAction(OperationDefinition(action=action, security=security, traits=traits).action)
 
     def decorator(obj: T) -> T:
         route_handler = _get_route_handler(obj)
@@ -124,14 +133,15 @@ def asyncapi_message(
 ) -> Callable[[T], T]:
     """Add a message to the operation for one action on a WebSocket or Server-Sent Event route handler.
 
-    Keyword arguments match the fields of ``MessageDefinition``. A message without a ``name`` is
-    rejected when the operation already has messages.
+    Apply before registering the route handler on an application. Keyword arguments match the fields
+    of ``MessageDefinition``. A message without a ``name`` is rejected when the operation already has
+    messages.
 
     Returns:
-        A decorator that mutates the Litestar route handler metadata in-place.
+        A decorator that updates the unregistered route handler's ``opt`` metadata in place.
     """
-
     op_action = OperationAction(OperationDefinition(action=action).action)
+    MessageDefinition(traits=traits)
 
     def decorator(obj: T) -> T:
         route_handler = _get_route_handler(obj)

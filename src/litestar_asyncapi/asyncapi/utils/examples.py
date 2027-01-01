@@ -8,13 +8,7 @@ from litestar.params import KwargDefinition
 from litestar.types import Empty
 from litestar.typing import FieldDefinition
 
-from litestar_asyncapi._compat import (
-    default_app,
-    example_value,
-    handler_type_encoders,
-    is_undefined_default,
-    kwarg_default,
-)
+from litestar_asyncapi._compat import example_value, handler_type_encoders, is_undefined_default, kwarg_default
 from litestar_asyncapi.asyncapi.serialization import normalize_json_value
 from litestar_asyncapi.spec import MessageExample
 from litestar_asyncapi.spec.base import UNSET
@@ -91,7 +85,7 @@ def generate_example(
     """Generate one wire value, or UNSET when automatic generation is disabled or fails."""
     if not config.create_examples:
         return UNSET
-    app = app if app is not None else default_app()
+    app = app if app is not None else Litestar([])
     type_encoders = _resolved_type_encoders(app, route_handler)
     try:
         kwarg = field_definition.kwarg_definition

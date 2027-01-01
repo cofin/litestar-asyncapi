@@ -70,7 +70,7 @@ Core document generation and JSON documentation routes require only `litestar`. 
 | :--- | :--- | :--- |
 | `cli` | `uv add "litestar-asyncapi[cli]"` | Enables the `litestar asyncapi` CLI group (`click`; uses `rich-click` automatically when installed) |
 | `yaml` | `uv add "litestar-asyncapi[yaml]"` | Enables YAML docs endpoints and `--format yaml` export (`pyyaml`) |
-| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`, `faker`) |
+| `examples` | `uv add "litestar-asyncapi[examples]"` | Enables Polyfactory-backed payload example generation (`polyfactory`) |
 | `all` | `uv add "litestar-asyncapi[all]"` | Installs `cli`, `yaml`, and `examples` together |
 
 ## Quickstart

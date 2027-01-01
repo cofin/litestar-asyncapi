@@ -48,9 +48,9 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: make mypy
 
-      - name: Run pyright
+      - name: Run zuban
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: make pyright
+        run: make zuban
 
       - name: Run slotscheck
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}

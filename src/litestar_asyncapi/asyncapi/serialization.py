@@ -3,6 +3,7 @@
 import importlib
 from typing import TYPE_CHECKING, Any, cast
 
+import msgspec.json
 from litestar.serialization import decode_json, encode_json, get_serializer
 
 from litestar_asyncapi._compat import missing_dependency
@@ -10,7 +11,18 @@ from litestar_asyncapi._compat import missing_dependency
 if TYPE_CHECKING:
     from litestar.types import TypeEncodersMap
 
-__all__ = ("encode_document_json", "encode_document_yaml", "normalize_json_document", "normalize_json_value")
+__all__ = (
+    "encode_canonical_json",
+    "encode_document_json",
+    "encode_document_yaml",
+    "normalize_json_document",
+    "normalize_json_value",
+)
+
+
+def encode_canonical_json(value: Any) -> bytes:
+    """Encode a JSON-native value to UTF-8 bytes with sorted object keys."""
+    return msgspec.json.encode(value, order="sorted")
 
 
 def encode_document_json(value: Any, type_encoders: "TypeEncodersMap | None" = None) -> bytes:

@@ -35,11 +35,9 @@ def reset_manifest_cache() -> Generator[None, None, None]:
     docs_module._read_manifest.cache_clear()
 
 
-def provide(
-    key: str, dependency: Callable[..., Any], *, use_cache: bool = False, sync_to_thread: bool | None = None
-) -> Any:
+def provide(key: str, dependency: Callable[..., Any], *, sync_to_thread: bool | None = None) -> Any:
     """Build a Litestar 3 ``Provider`` or Litestar 2 ``Provide`` without deprecation warnings."""
     provider_cls = getattr(litestar_di, "Provider", None)
     if provider_cls is not None:
-        return provider_cls(dependency, key=key, scope="app" if use_cache else "handler", sync_to_thread=sync_to_thread)
-    return litestar_di.Provide(dependency, use_cache=use_cache, sync_to_thread=sync_to_thread)
+        return provider_cls(dependency, key=key, sync_to_thread=sync_to_thread)
+    return litestar_di.Provide(dependency, sync_to_thread=sync_to_thread)

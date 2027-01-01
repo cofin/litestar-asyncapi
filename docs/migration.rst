@@ -9,12 +9,13 @@ Configuration and imports
 -------------------------
 
 - Import ``AsyncAPIPlugin`` from ``litestar_asyncapi`` or
-  ``litestar_asyncapi.plugins``. The singular ``litestar_asyncapi.plugin``
-  module is removed; the consolidated ``plugins`` package exports application
-  and render plugins. ``AsyncAPIPlugin`` subclasses Litestar's concrete
-  ``InitPlugin``, ``CLIPlugin``, and ``ReceiveRoutePlugin`` classes and
-  invalidates cached documents automatically when ``app.register(...)``
-  dynamically adds routes.
+  ``litestar_asyncapi.plugins`` (``AsyncAPIRouteConfig`` is also available from
+  ``litestar_asyncapi.config`` via lazy re-export). The singular
+  ``litestar_asyncapi.plugin`` module is removed; the consolidated ``plugins``
+  package exports application and render plugins. ``AsyncAPIPlugin`` subclasses
+  Litestar's concrete ``InitPlugin``, ``CLIPlugin``, and ``ReceiveRoutePlugin``
+  classes and invalidates cached documents automatically when
+  ``app.register(...)`` dynamically adds routes.
 - Move flat documentation settings into ``AsyncAPIConfig(docs=DocsConfig(...))``.
   Select ``renderer="asyncapi"`` (default) or ``"scalar"`` inside
   ``DocsConfig``.
@@ -34,8 +35,8 @@ Configuration and imports
   input may be deliberately sent; runtime validation belongs in your
   application.
 - Old CDN script and style renderer options are removed. Browser assets are
-  packaged and versioned with the wheel. Scalar is opt-in because of its
-  documented tuple, zero-length, and boolean-schema display gaps.
+  packaged and versioned with the wheel. Scalar is opt-in because it displays
+  positional tuples as indexed item variants rather than fixed-order arrays.
 - Remove ``random_seed`` and custom ``create_examples`` factory objects or
   mappings. ``create_examples`` is a boolean; explicit examples provide
   reproducibility.

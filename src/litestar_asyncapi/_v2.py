@@ -1,5 +1,6 @@
 """Litestar 2.x compatibility helpers isolated for clean removal at Litestar 3.0 GA."""
 
+import sys
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 
 from litestar import constants as litestar_constants
@@ -22,7 +23,10 @@ __all__ = (
     "handler_return_dto",
     "handler_signature_namespace",
     "handler_type_encoders",
+    "is_handler_registered",
     "kwarg_default",
+    "pydantic_prefer_alias",
+    "schema_creator_for_v2",
     "should_include_handler",
 )
 
@@ -115,6 +119,38 @@ def handler_data_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
 def handler_return_dto(handler: Any) -> "type[AbstractDTO[Any]] | None":
     """Resolve the return DTO from a Litestar 2 route handler."""
     return cast("type[AbstractDTO[Any]] | None", handler.resolve_return_dto())
+
+
+def is_handler_registered(handler: Any) -> bool:
+    """Return whether a Litestar 2 route handler is already bound to an owner."""
+    return getattr(handler, "owner", None) is not None
+
+
+def pydantic_prefer_alias(app: Any) -> bool:
+    """Return the configured ``prefer_alias`` flag from a Litestar 2 ``PydanticSchemaPlugin``."""
+    module = sys.modules.get("litestar.plugins.pydantic")
+    plugin_cls = getattr(module, "PydanticSchemaPlugin", None)
+    if not isinstance(plugin_cls, type):
+        return True
+    return next(
+        (getattr(plugin, "prefer_alias", True) for plugin in app.plugins.openapi if isinstance(plugin, plugin_cls)),
+        True,
+    )
+
+
+def schema_creator_for_v2(
+    creator: Any, *, creator_cls: type[Any], signature_namespace: dict[str, Any], params: frozenset[str]
+) -> Any:
+    """Build a Litestar 2 ``_SchemaCreator`` sharing ``creator.schema_registry`` with updated namespace."""
+    v2_kwargs: dict[str, Any] = {
+        "plugins": creator.plugins,
+        "schema_registry": creator.schema_registry,
+        "generate_examples": False,
+        "signature_namespace": signature_namespace,
+    }
+    if "prefer_alias" in params:
+        v2_kwargs["prefer_alias"] = getattr(creator, "prefer_alias", True)
+    return creator_cls(**v2_kwargs)
 
 
 def create_dto_schema(

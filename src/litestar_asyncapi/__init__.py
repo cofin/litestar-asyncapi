@@ -5,11 +5,12 @@ from litestar_asyncapi.asyncapi.datastructures import (
     OperationDefinition,
     ReplyDefinition,
 )
-from litestar_asyncapi.config import AsyncAPIConfig, AsyncAPIRouteConfig, DocsConfig
+from litestar_asyncapi.config import AsyncAPIConfig, DocsConfig
 from litestar_asyncapi.decorators import asyncapi_message, asyncapi_operation
 from litestar_asyncapi.plugins import (
     AsyncAPIPlugin,
     AsyncAPIRenderPlugin,
+    AsyncAPIRouteConfig,
     AsyncAPIUIRenderPlugin,
     JsonRenderPlugin,
     YamlRenderPlugin,

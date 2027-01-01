@@ -1,4 +1,3 @@
-import json
 import re
 import warnings
 from collections.abc import Mapping
@@ -37,7 +36,8 @@ from litestar_asyncapi.asyncapi.openapi import (
     inherited_servers,
 )
 from litestar_asyncapi.asyncapi.schema_generation import AsyncAPISchemaGenerator
-from litestar_asyncapi.asyncapi.serialization import normalize_json_value
+from litestar_asyncapi.asyncapi.serialization import encode_canonical_json, normalize_json_value
+from litestar_asyncapi.asyncapi.utils import escape_pointer_token, unescape_pointer_token
 from litestar_asyncapi.asyncapi.utils.examples import generate_example, normalize_examples
 from litestar_asyncapi.spec import (
     AsyncAPI,
@@ -250,7 +250,7 @@ def _default_operation_id(channel_key: str, action: OperationAction) -> str:
 
 
 def _json_pointer_escape(segment: str) -> str:
-    return quote(segment.replace("~", "~0").replace("/", "~1"), safe="~")
+    return quote(escape_pointer_token(segment), safe="~")
 
 
 def _sanitize_operation_id(value: str) -> str:
@@ -675,7 +675,7 @@ def _infer_content_type(payload: Schema | Reference | MultiFormatSchema | dict[s
     return None
 
 
-def _definition_key(value: Any) -> str:
+def _definition_key(value: Any) -> bytes:
     """Order definitions by stable public values, never object identities."""
 
     def stable(item: Any) -> Any:
@@ -749,7 +749,7 @@ def _definition_key(value: Any) -> str:
 
         return result
 
-    return json.dumps(stable(value), sort_keys=True, ensure_ascii=True)
+    return encode_canonical_json(stable(value))
 
 
 def _merge_components(
@@ -860,7 +860,7 @@ def _resolve_pointer(
     tokens = tuple(fragment[1:].split("/")) if fragment else ()
     if any(_INVALID_POINTER_ESCAPE_RE.search(token) for token in tokens):
         _reference_error(f"Invalid JSON Pointer escaping in {ref!r}")
-    path = tuple(token.replace("~1", "/").replace("~0", "~") for token in tokens)
+    path = tuple(unescape_pointer_token(token) for token in tokens)
     if base is not None and path not in kinds:
         return (*base, *path)
     return path
@@ -871,7 +871,7 @@ def _validate_references(document: dict[str, Any]) -> None:
     kinds, objects, references, schema_bases = _reference_index(document)
 
     def resolve(
-        ref: str, kind: str, source: tuple[str, ...], base: tuple[str, ...] | None
+        ref: object, kind: str, source: tuple[str, ...], base: tuple[str, ...] | None
     ) -> tuple[tuple[str, ...], tuple[str, ...] | None] | None:
         if not isinstance(ref, str):
             _reference_error(f"Invalid reference at {'/'.join(source)}: expected a string")

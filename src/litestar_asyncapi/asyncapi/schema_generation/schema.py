@@ -9,13 +9,13 @@ from litestar_asyncapi._compat import (
     DTOPayload,
     create_schema_creator,
     declared_schema_examples,
-    default_app,
     finalize_component_schemas,
     normalize_schema,
     resolve_annotation,
     schema_creator_for_mode,
 )
 from litestar_asyncapi.asyncapi.schema_generation.dialect import to_asyncapi_schema
+from litestar_asyncapi.asyncapi.utils import unescape_pointer_token
 from litestar_asyncapi.spec import MultiFormatSchema
 
 __all__ = ("AsyncAPISchemaGenerator",)
@@ -57,7 +57,7 @@ def _component_references(value: Any) -> set[str]:
         return set()
     ref = value.get("$ref")
     names = (
-        {unquote(ref.removeprefix(_COMPONENT_PREFIX)).replace("~1", "/").replace("~0", "~")}
+        {unescape_pointer_token(unquote(ref.removeprefix(_COMPONENT_PREFIX)))}
         if isinstance(ref, str) and ref.startswith(_COMPONENT_PREFIX)
         else set()
     )
@@ -70,7 +70,7 @@ class AsyncAPISchemaGenerator:
     __slots__ = ("_app", "_creator", "_outputs")
 
     def __init__(self, app: Litestar | None = None) -> None:
-        self._app = app if app is not None else default_app()
+        self._app = app if app is not None else Litestar([])
         self._creator = create_schema_creator(self._app)
         self._outputs: list[tuple[Any, dict[str, Any], str]] = []
 
