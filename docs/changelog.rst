@@ -9,10 +9,10 @@ All notable changes to this project will be documented in this file.
 Changed
 ~~~~~~~
 
-- **Breaking:** Moved ``AsyncAPIRouteConfig`` into
-  ``litestar_asyncapi.plugins.core`` next to ``AsyncAPIPlugin`` and removed it
-  from ``litestar_asyncapi.config``; import ``AsyncAPIRouteConfig`` from
-  ``litestar_asyncapi`` or ``litestar_asyncapi.plugins``
+- Moved ``AsyncAPIRouteConfig`` into ``litestar_asyncapi.plugins.core`` next
+  to ``AsyncAPIPlugin`` so ``plugin_class`` is bound in the class body, keeping
+  a lazy re-export in ``litestar_asyncapi.config`` alongside
+  ``litestar_asyncapi`` and ``litestar_asyncapi.plugins``
   (`#41 <https://github.com/cofin/litestar-asyncapi/pull/41>`__).
 - Stored ``AsyncAPIPlugin``'s bound application through a weak reference on
   Litestar 3 (with a strong-reference fallback on Litestar 2) plus a bound flag

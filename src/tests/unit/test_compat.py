@@ -26,6 +26,7 @@ from pydantic.fields import PydanticUndefined
 
 from litestar_asyncapi import AsyncAPIConfig, AsyncAPIPlugin, AsyncAPIRouteConfig, asyncapi_message
 from litestar_asyncapi import _compat as compat_module
+from litestar_asyncapi import config as config_module
 from litestar_asyncapi._compat import (
     IS_LITESTAR_V2,
     DTOPayload,
@@ -56,6 +57,9 @@ def test_asyncapi_route_config_merge_and_schema_mode() -> None:
     assert outer_false.alters_schema("decode") is False
     assert outer_false.alters_schema("encode") is False
     assert AsyncAPIRouteConfig.plugin_class is AsyncAPIPlugin
+    assert config_module.AsyncAPIRouteConfig is AsyncAPIRouteConfig
+    with pytest.raises(AttributeError, match="nonexistent_attr"):
+        _ = config_module.nonexistent_attr
 
 
 def test_websocket_handler_callback_works_pre_and_post_registration() -> None:

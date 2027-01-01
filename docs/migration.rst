@@ -8,8 +8,9 @@ messages. Python 3.11–3.15 is supported.
 Configuration and imports
 -------------------------
 
-- Import ``AsyncAPIPlugin`` and ``AsyncAPIRouteConfig`` from
-  ``litestar_asyncapi`` or ``litestar_asyncapi.plugins``. The singular
+- Import ``AsyncAPIPlugin`` from ``litestar_asyncapi`` or
+  ``litestar_asyncapi.plugins`` (``AsyncAPIRouteConfig`` is also available from
+  ``litestar_asyncapi.config`` via lazy re-export). The singular
   ``litestar_asyncapi.plugin`` module is removed; the consolidated ``plugins``
   package exports application and render plugins. ``AsyncAPIPlugin`` subclasses
   Litestar's concrete ``InitPlugin``, ``CLIPlugin``, and ``ReceiveRoutePlugin``

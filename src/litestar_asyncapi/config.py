@@ -23,8 +23,9 @@ if TYPE_CHECKING:
     from litestar.types import Dependencies, Guard
 
     from litestar_asyncapi.plugins import AsyncAPIRenderPlugin
+    from litestar_asyncapi.plugins.core import AsyncAPIRouteConfig
 
-__all__ = ("AsyncAPIConfig", "DocsConfig")
+__all__ = ("AsyncAPIConfig", "AsyncAPIRouteConfig", "DocsConfig")
 
 
 def _default_render_plugins(
@@ -273,3 +274,13 @@ class AsyncAPIConfig:
             A mapping of trait name to [MessageTrait][litestar_asyncapi.spec.MessageTrait].
         """
         return cast("dict[str, MessageTrait | Reference]", _coerce_spec_mapping(self.message_traits, MessageTrait))
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily re-export ``AsyncAPIRouteConfig`` from ``litestar_asyncapi.plugins.core``."""
+    if name == "AsyncAPIRouteConfig":
+        from litestar_asyncapi.plugins.core import AsyncAPIRouteConfig
+
+        return AsyncAPIRouteConfig
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
